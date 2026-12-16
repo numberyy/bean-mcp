@@ -13,6 +13,7 @@ only this view, so no query, error or column name can reach the original text.
 import datetime
 import hashlib
 import os
+import re
 import threading
 import time
 from collections import Counter
@@ -26,10 +27,7 @@ from typing import Any
 from beancount import loader
 from beancount.core import compare, data
 from beancount.core.amount import Amount
-from beancount.core.position import Cost, CostSpec
 from beancount.core.prices import PriceMap, build_price_map
-
-from bean_mcp.serialize import mask
 
 # git-sync jobs write several files; wait this long after a change is seen.
 SETTLE_SECONDS = 0.3
@@ -68,17 +66,46 @@ class Snapshot:
         return ids
 
 
-# Values that hold only numbers, dates and currency codes: nothing to mask.
-_NO_TEXT = (Decimal, datetime.date, int, Amount, Cost, CostSpec)
+# An IBAN: two letters, two check digits, then 11 to 30 letters or digits,
+# optionally in groups of four. Shorter codes, such as a 12-character ISIN,
+# are not IBANs.
+_IBAN = re.compile(
+    r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,3})?\b", re.IGNORECASE
+)
+_IBAN_MIN_CHARS = 15
+# A card or account number: 12 to 19 digits, optionally split by spaces or dashes.
+_LONG_NUMBER = re.compile(r"\b\d(?:[ -]?\d){11,18}\b")
+# Commodity codes identify prices and lots; masking them would break both.
+_COMMODITY_FIELDS = {"currency", "currencies", "operating_currency"}
+# Values that hold only numbers, dates and commodity codes: nothing to mask.
+_NO_TEXT = (Decimal, datetime.date, int, Amount)
 
 
 class _View:
-    """Makes the served view of loaded values: masked text, relative paths."""
+    """Makes the served view of loaded values: masked text, relative paths.
+
+    A masked number keeps its last four characters. Two different numbers
+    with the same last four stay apart ("[masked …9011 #2]", in ledger order),
+    so masked accounts and groups do not merge.
+    """
 
     def __init__(self, root: Path, masked: bool) -> None:
         self.prefix = str(root) + os.sep
         self.masked = masked
         self._texts: dict[str, str] = {}  # most texts repeat: accounts, files, payees
+        self._labels: dict[str, str] = {}
+        self._last_four: Counter[str] = Counter()
+
+    def _label(self, match: re.Match[str]) -> str:
+        number = re.sub(r"[ -]", "", match.group()).upper()
+        if not number.isdigit() and len(number) < _IBAN_MIN_CHARS:
+            return match.group()
+        if number not in self._labels:
+            self._last_four[number[-4:]] += 1
+            count = self._last_four[number[-4:]]
+            suffix = f" #{count}" if count > 1 else ""
+            self._labels[number] = f"[masked …{number[-4:]}{suffix}]"
+        return self._labels[number]
 
     def path(self, value: Any) -> Any:
         if not isinstance(value, str) or value.startswith("<"):
@@ -91,9 +118,17 @@ class _View:
         served = self._texts.get(value)
         if served is None:
             served = value.replace(self.prefix, "")
-            served = mask(served) if self.masked else served
+            if self.masked:
+                served = _LONG_NUMBER.sub(self._label, _IBAN.sub(self._label, served))
             self._texts[value] = served
         return served
+
+    def field(self, name: Any, value: Any) -> Any:
+        if name == "filename":
+            return self.path(value)
+        if name in _COMMODITY_FIELDS:
+            return value
+        return self(value)
 
     def __call__(self, value: Any) -> Any:
         if isinstance(value, str):
@@ -102,15 +137,12 @@ class _View:
             return value
         if isinstance(value, tuple) and hasattr(value, "_fields"):  # entry, posting
             fields = {
-                k: self.path(v) if k == "filename" else self(v)
+                k: self.field(k, v)
                 for k, v in value._asdict().items()  # pyright: ignore[reportAttributeAccessIssue] -- namedtuple checked above
             }
             return type(value)(**fields)
         if isinstance(value, dict):
-            return {
-                k: self.path(v) if k == "filename" else self(v)
-                for k, v in value.items()
-            }
+            return {self(k): self.field(k, v) for k, v in value.items()}
         if isinstance(value, list | tuple):
             return type(value)(self(v) for v in value)
         if isinstance(value, frozenset | set):
@@ -136,12 +168,17 @@ def _sources(
 
 
 def _watched(root: Path, sources: Iterable[str]) -> list[str]:
-    """The source files, and each folder from theirs up to the ledger folder.
+    """The source files, and every folder that a new source file could appear in.
 
     A folder's mtime changes when a file is added to it, so a new file that
-    matches an include pattern causes a reload.
+    matches an include pattern causes a reload, also in a folder that is still
+    empty. That is every folder under the ledger folder except hidden ones
+    (such as .git), and the folders of the sources.
     """
-    paths = set(sources) | {str(root)}
+    paths = set(sources)
+    for folder, subfolders, _ in os.walk(root):
+        subfolders[:] = [name for name in subfolders if not name.startswith(".")]
+        paths.add(folder)
     for source in sources:
         folder = Path(source).parent
         while folder.is_relative_to(root) and folder != root:
@@ -252,26 +289,32 @@ class Ledger:
 
     def _load(self) -> None:
         assert self._path is not None
-        stable = True
+        known = self._watched or [str(self._path)]
+        before = _signature(known)
         try:
-            snapshot, watched, stable = self._load_stable()
-            self._snapshot, self._refusal, self._watched = snapshot, None, watched
+            snapshot, watched, after = self._load_stable()
         except LedgerUnavailable as exc:
             self._snapshot, self._refusal = None, str(exc)
-            self._watched = [str(self._path)]
+            self._watched, self._tried = known, before
         except Exception as exc:  # beancount or a plugin crashed
             name = type(exc).__name__
             if self._snapshot is None:
                 self._refusal = f"The ledger could not be loaded ({name})."
-                self._watched = [str(self._path)]
             else:
                 message = f"The last reload failed ({name}); this is the previous load."
                 self._snapshot = replace(self._snapshot, reload_error=message)
-        # After an unstable load, the next call loads again.
-        self._tried = _signature(self._watched) if stable else None
+            self._watched, self._tried = known, before
+        else:
+            self._snapshot, self._refusal = snapshot, None
+            self._watched, self._tried = watched, after
 
-    def _load_stable(self) -> tuple[Snapshot, list[str], bool]:
-        """Load until no file changed during the load, a few times at most."""
+    def _load_stable(self) -> tuple[Snapshot, list[str], str | None]:
+        """Load until no file changed during the load, a few times at most.
+
+        Returns the signature taken before the stability check, so a save after
+        the check still causes a reload on the next call; None when the files
+        kept changing, so the next call loads again.
+        """
         assert self._path is not None
         attempt = 1
         while True:
@@ -279,12 +322,13 @@ class Ledger:
             before = _signature(known)
             started_ns = time.time_ns()
             snapshot, watched = load_snapshot(self._path, self._masked)
+            after = _signature(watched)
             if _signature(known) == before and not _changed_since(watched, started_ns):
-                return snapshot, watched, True
+                return snapshot, watched, after
             if attempt == LOAD_ATTEMPTS:
                 message = (
                     "The files changed during each load; this load may be incomplete."
                 )
-                return replace(snapshot, reload_error=message), watched, False
+                return replace(snapshot, reload_error=message), watched, None
             attempt += 1
             time.sleep(SETTLE_SECONDS)

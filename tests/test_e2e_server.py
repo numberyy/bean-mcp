@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Server start, settings, refusals and reloads, end to end over stdio."""
 
+import json
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-from harness import call, call_error, serve
+from harness import call, call_error, serve, text_of
 
 pytestmark = pytest.mark.anyio
 
@@ -206,3 +207,81 @@ async def test_encrypted_include_outside_the_folder_is_refused(tmp_path: Path) -
             assert "outside the ledger folder" in error
     finally:
         subprocess.run(["gpgconf", "--homedir", str(gnupg), "--kill", "all"])
+
+
+MASKING = """option "operating_currency" "EUR"
+2024-01-01 commodity GB0000000001
+2024-01-01 open Assets:Cash EUR
+2024-01-01 open Assets:Broker
+2024-01-01 open Liabilities:Card:4000123456789011 EUR
+2024-01-01 open Liabilities:Card:5100000000009011 EUR
+2024-01-01 open Expenses:Food EUR
+2024-01-02 price GB0000000001 7 EUR
+2024-01-02 * "Buy" "Card de89 3704 0044 0532 0130 00"
+  x-4000-1234-5678-9011: "y"
+  Assets:Broker  1 GB0000000001 {5 EUR, "4000 1234 5678 9011"}
+  Assets:Cash  -5 EUR
+2024-01-03 * "Meal"
+  Liabilities:Card:4000123456789011  -7 EUR
+  Expenses:Food
+2024-01-04 * "Meal"
+  Liabilities:Card:5100000000009011  2 EUR
+  Expenses:Food
+"""
+
+
+async def test_masking_keeps_accounts_and_commodities_apart(tmp_path: Path) -> None:
+    ledger = write(tmp_path / "main.beancount", MASKING)
+    async with serve({"BEANCOUNT_FILE": str(ledger)}) as client:
+        cards = await call(
+            client,
+            "beancount_query",
+            bql="SELECT account, sum(number) WHERE account ~ 'Card' GROUP BY account",
+        )
+        assert sorted(cards["rows"]) == [
+            ["Liabilities:Card:[masked …9011 #2]", "2"],
+            ["Liabilities:Card:[masked …9011]", "-7"],
+        ]
+        described = await call(client, "beancount_describe_ledger")
+        assert described["open_account_count"] == 5
+        value = await call(
+            client,
+            "beancount_query",
+            bql="SELECT value(sum(position)) WHERE account = 'Assets:Broker'",
+        )
+        assert value["rows"] == [
+            [[{"units": {"number": "7", "currency": "EUR"}, "cost": None}]]
+        ]
+
+
+@pytest.mark.parametrize(
+    "bql",
+    [
+        "SELECT *",
+        "SELECT meta FROM #transactions",
+        "SELECT cost_label, lower(narration), meta, entry",
+        "SELECT * FROM #accounts",
+    ],
+)
+async def test_masking_covers_labels_keys_and_lowercase(
+    tmp_path: Path, bql: str
+) -> None:
+    ledger = write(tmp_path / "main.beancount", MASKING)
+    async with serve({"BEANCOUNT_FILE": str(ledger)}) as client:
+        result = await client.call_tool("beancount_query", {"bql": bql, "limit": 500})
+        assert not result.is_error, text_of(result)
+        everything = (text_of(result) + json.dumps(result.structured_content)).lower()
+        for secret in ("4000", "1234 5678", "123456789011", "000000009011", "3704"):
+            assert secret not in everything, (bql, secret)
+
+
+async def test_a_new_file_in_an_empty_folder_reloads(tmp_path: Path) -> None:
+    ledger = write(
+        tmp_path / "main.beancount", HEADER + 'include "years/*/*.beancount"\n'
+    )
+    write(tmp_path / "years" / "2024" / "01.beancount", meal(1, "10.00"))
+    (tmp_path / "years" / "2025").mkdir()
+    async with serve({"BEANCOUNT_FILE": str(ledger)}) as client:
+        assert (await call(client, "beancount_query", bql=FOOD))["rows"] == [["10.00"]]
+        write(tmp_path / "years" / "2025" / "01.beancount", meal(2, "5.00"))
+        assert (await call(client, "beancount_query", bql=FOOD))["rows"] == [["15.00"]]

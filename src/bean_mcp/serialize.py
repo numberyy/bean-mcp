@@ -2,9 +2,9 @@
 """The one serialiser that every tool uses.
 
 Money is a decimal string plus a currency, never a float. Ledger text can
-come from outside parties (a bank import copies what a payer wrote): mask()
-makes the served view of the ledger (see ledger.py), and escape_md() keeps
-that text from rendering when it goes into the markdown half of a result.
+come from outside parties (a bank import copies what a payer wrote): the
+served view masks it (see ledger.py), and escape_md() keeps it from rendering
+when it goes into the markdown half of a result.
 """
 
 import datetime
@@ -16,23 +16,6 @@ from typing import Any
 from beancount.core.amount import Amount
 from beancount.core.inventory import Inventory
 from beancount.core.position import Cost, Position
-
-# An IBAN: two letters, two check digits, then 10 to 30 letters or digits,
-# optionally in groups of four.
-_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,3})?\b")
-# A card or account number: 12 to 19 digits, optionally split by spaces or dashes.
-_LONG_NUMBER = re.compile(r"\b\d(?:[ -]?\d){11,18}\b")
-
-
-def _keep_last_four(match: re.Match[str]) -> str:
-    digits = re.sub(r"[ -]", "", match.group())
-    return f"[masked …{digits[-4:]}]"
-
-
-def mask(text: str) -> str:
-    """Replace IBANs and long card or account numbers, keeping the last four."""
-    return _LONG_NUMBER.sub(_keep_last_four, _IBAN.sub(_keep_last_four, text))
-
 
 _MARKDOWN = re.compile(r"([\\`*_{}\[\]()#+!<>|~])")
 
