@@ -102,6 +102,7 @@ def _child(
     os.dup2(devnull, 1)  # stdout is the MCP stream; the child must never write to it
     try:
         _limit_memory(memory_mb)
+        root = str(snapshot.root)
         connection = beanquery.connect(
             "beancount:",
             entries=snapshot.entries,
@@ -113,7 +114,8 @@ def _child(
         description = cursor.description or []
         columns = [{"name": c.name, "type": c.datatype.__name__} for c in description]
         page = [
-            [to_json(v, masked) for v in row] for row in rows[offset : offset + limit]
+            [to_json(v, masked, root) for v in row]
+            for row in rows[offset : offset + limit]
         ]
         out.send(("ok", QueryResult(columns, page, len(rows))))
     except MemoryError:

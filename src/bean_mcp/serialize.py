@@ -7,6 +7,7 @@ is masked here and escaped when it goes into the markdown half of a result.
 """
 
 import datetime
+import os
 import re
 from collections.abc import Iterable, Sequence
 from decimal import Decimal
@@ -45,11 +46,17 @@ def money(amount: Amount) -> dict[str, str]:
     return {"number": str(amount.number), "currency": amount.currency}
 
 
-def to_json(value: Any, masked: bool) -> Any:
-    """A plain JSON value for one beancount or beanquery value."""
+def to_json(value: Any, masked: bool, root: str) -> Any:
+    """A plain JSON value for one beancount or beanquery value.
+
+    Paths inside the ledger folder (root) become relative; entry metadata,
+    which holds the absolute file name, is left out.
+    """
     if value is None or isinstance(value, bool | int):
         return value
     if isinstance(value, str):
+        if value.startswith(root + os.sep):
+            value = value[len(root) + 1 :]
         return mask(value) if masked else value
     if isinstance(value, Decimal):
         return str(value)
@@ -67,17 +74,20 @@ def to_json(value: Any, masked: bool) -> Any:
     if isinstance(value, Position):
         return {
             "units": money(value.units),
-            "cost": to_json(value.cost, masked) if value.cost else None,
+            "cost": to_json(value.cost, masked, root) if value.cost else None,
         }
     if isinstance(value, Inventory):
-        return [to_json(position, masked) for position in value]
+        return [to_json(position, masked, root) for position in value]
+    if isinstance(value, tuple) and hasattr(value, "_asdict"):  # a directive or posting
+        fields = {k: v for k, v in value._asdict().items() if k != "meta"}  # pyright: ignore[reportAttributeAccessIssue] -- namedtuple checked above
+        return {"type": type(value).__name__, **to_json(fields, masked, root)}
     if isinstance(value, set | frozenset):
-        return sorted(to_json(v, masked) for v in value)
+        return sorted(to_json(v, masked, root) for v in value)
     if isinstance(value, dict):
-        return {str(k): to_json(v, masked) for k, v in value.items()}
+        return {str(k): to_json(v, masked, root) for k, v in value.items()}
     if isinstance(value, Iterable):
-        return [to_json(v, masked) for v in value]
-    return mask(str(value)) if masked else str(value)
+        return [to_json(v, masked, root) for v in value]
+    return to_json(str(value), masked, root)
 
 
 def cell(value: Any) -> str:

@@ -10,11 +10,11 @@ import binascii
 import hashlib
 import json
 from collections import Counter
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import beanquery
 from beancount.core import data
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, WithJsonSchema
 
 from bean_mcp import bql
 from bean_mcp.ledger import Snapshot
@@ -117,8 +117,14 @@ class Column(BaseModel):
     type: str
 
 
-# A cell is a JSON scalar, a money or position object, or a list of them.
-Cell = str | int | bool | dict[str, Any] | list[str | dict[str, Any]] | None
+# A cell is any JSON value: a scalar, a money or position object, a list of
+# positions, or an entry as an object of its fields.
+Cell = Annotated[
+    JsonValue,
+    WithJsonSchema(
+        {"type": ["string", "integer", "boolean", "null", "object", "array"]}
+    ),
+]
 
 
 class QueryRows(Result):

@@ -4,8 +4,11 @@
 Expected values come from tests/fixtures/invented.beancount.
 """
 
+import json
+from pathlib import Path
+
 import pytest
-from harness import call, call_error, call_text
+from harness import call, call_error, call_text, text_of
 from mcp import Client
 
 pytestmark = pytest.mark.anyio
@@ -114,3 +117,24 @@ async def test_bql_fence_refuses(client: Client, bql: str, expected: str) -> Non
 async def test_one_trailing_semicolon_is_fine(client: Client) -> None:
     q = await call(client, "beancount_query", bql="SELECT 1;")
     assert q["rows"][0] == [1]
+
+
+async def test_every_table_serialises_without_absolute_paths(
+    client: Client, small_ledger: Path
+) -> None:
+    d = await call(client, "beancount_describe_ledger", section="bql")
+    folder = str(small_ledger.parent)
+    for table in d["bql_tables"]:
+        result = await client.call_tool(
+            "beancount_query", {"bql": f"SELECT * FROM #{table['name']}", "limit": 500}
+        )
+        assert not result.is_error, (table["name"], text_of(result))
+        assert folder not in json.dumps(result.structured_content), table["name"]
+        assert folder not in text_of(result), table["name"]
+
+
+async def test_filename_column_is_relative(client: Client) -> None:
+    q = await call(
+        client, "beancount_query", bql="SELECT DISTINCT filename ORDER BY filename"
+    )
+    assert q["rows"] == [["invented.beancount"], ["main.beancount"]]
