@@ -1,0 +1,58 @@
+[project]
+name = "bean-mcp"
+version = "0.1.0.dev0"
+description = "A read-first MCP server for Beancount ledgers"
+readme = "README.md"
+license = "GPL-2.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Nikhil Bery" }]
+requires-python = ">=3.11"
+keywords = ["beancount", "mcp", "model-context-protocol", "plaintext-accounting"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Intended Audience :: End Users/Desktop",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Office/Business :: Financial :: Accounting",
+]
+dependencies = [
+  # loader._load is private, so the range stays narrow.
+  "beancount>=3.2.3,<3.3",
+  "beanquery>=0.2.0,<0.3",
+  "mcp>=2.3,<3",
+]
+
+[project.scripts]
+bean-mcp = "bean_mcp.server:main"
+
+[dependency-groups]
+dev = [
+  "anyio>=4",
+  "deptry>=0.23",
+  "pre-commit>=4",
+  "pyright>=1.1.400",
+  "pytest>=8",
+  "ruff>=0.12",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "C90", "RUF"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.pyright]
+typeCheckingMode = "standard"
+
+[tool.deptry.per_rule_ignores]
+# beancount and beanquery are declared for v0.1; the Phase 0 server does not import them yet.
+DEP002 = ["beancount", "beanquery"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
