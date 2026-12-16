@@ -86,10 +86,13 @@ async def test_query_time_limit(small_ledger: Path) -> None:
 
 @pytest.mark.skipif(sys.platform != "linux", reason="the memory limit is Linux-only")
 async def test_query_memory_limit(small_ledger: Path) -> None:
-    env = {"BEANCOUNT_FILE": str(small_ledger), "BEAN_MCP_QUERY_MEMORY_MB": "1"}
+    # 32 MB fails for a real reason: this query needs about 100 MB on the small
+    # fixture. A limit near 1 MB fails anywhere, also where the child cannot report.
+    env = {"BEANCOUNT_FILE": str(small_ledger), "BEAN_MCP_QUERY_MEMORY_MB": "32"}
+    bql = "SELECT date, balance, position, narration"
     async with serve(env) as client:
-        error = await call_error(client, "beancount_query", bql="SELECT date, balance")
-        assert "more than 1 MB" in error
+        error = await call_error(client, "beancount_query", bql=bql)
+        assert "more than 32 MB" in error
 
 
 def test_check_exit_codes(small_ledger: Path, tmp_path: Path) -> None:

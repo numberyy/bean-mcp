@@ -154,7 +154,10 @@ def run(
             )
         status, payload = receive.recv()
     except EOFError:
-        raise QueryError("The query process stopped without a result.") from None
+        raise QueryError(
+            "The query process stopped without a result. It may have reached "
+            f"the memory limit of {memory_mb} MB."
+        ) from None
     finally:
         child.kill()
         child.join()
