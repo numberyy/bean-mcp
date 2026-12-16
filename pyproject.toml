@@ -5,7 +5,7 @@ description = "A read-first MCP server for Beancount ledgers"
 readme = "README.md"
 license = "GPL-2.0-or-later"
 license-files = ["LICENSE"]
-authors = [{ name = "Nikhil Bery" }]
+authors = [{ name = "Nikhil Bery", email = "nikhilbery@gmail.com" }]
 requires-python = ">=3.11"
 keywords = ["beancount", "mcp", "model-context-protocol", "plaintext-accounting"]
 classifiers = [
