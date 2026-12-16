@@ -22,6 +22,7 @@ dependencies = [
   "beancount>=3.2.3,<3.3",
   "beanquery>=0.2.0,<0.3",
   "mcp>=2.3,<3",
+  "pydantic>=2.12,<3",
 ]
 
 [project.scripts]
@@ -50,9 +51,8 @@ max-complexity = 15
 [tool.pyright]
 typeCheckingMode = "standard"
 
-[tool.deptry.per_rule_ignores]
-# beancount and beanquery are declared for v0.1; the Phase 0 server does not import them yet.
-DEP002 = ["beancount", "beanquery"]
+[tool.deptry]
+known_first_party = ["bean_mcp"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

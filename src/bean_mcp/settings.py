@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Settings: each one has a command-line flag and an environment variable.
+
+The README settings table lists the same names; keep the two in step.
+"""
+
+import argparse
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+def _flag_env(env: dict[str, str], name: str, default: bool) -> bool:
+    value = env.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() not in ("0", "false", "no", "off", "")
+
+
+@dataclass(frozen=True)
+class Settings:
+    ledger: str | None = None
+    """BEANCOUNT_FILE: absolute path of the main ledger file."""
+    bql: bool = True
+    """BEAN_MCP_BQL: register the raw BQL tool."""
+    mask: bool = True
+    """BEAN_MCP_MASK: mask account and card numbers in ledger text."""
+    query_timeout: float = 30.0
+    """BEAN_MCP_QUERY_TIMEOUT: seconds before a BQL query is stopped."""
+    query_memory_mb: int = 1024
+    """BEAN_MCP_QUERY_MEMORY_MB: memory a BQL query may use above the server's own."""
+
+    def ledger_path(self) -> Path:
+        """The ledger path, or ValueError with a message for the model."""
+        if not self.ledger:
+            raise ValueError(
+                "No ledger is set. Set BEANCOUNT_FILE (or --ledger) to the absolute "
+                "path of your main .beancount file, then restart the server."
+            )
+        path = Path(self.ledger)
+        if not path.is_absolute():
+            raise ValueError(
+                "BEANCOUNT_FILE must be an absolute path; it is a relative path. "
+                "Give the full path of your main .beancount file, then restart."
+            )
+        return path
+
+
+def parse_args(
+    argv: list[str] | None = None, env: dict[str, str] | None = None
+) -> tuple[Settings, bool]:
+    """Settings from flags, then environment, then defaults. Also returns --check."""
+    env = dict(os.environ) if env is None else env
+    parser = argparse.ArgumentParser(
+        prog="bean-mcp", description="MCP server for a Beancount ledger (stdio)."
+    )
+    parser.add_argument(
+        "--ledger",
+        default=env.get("BEANCOUNT_FILE"),
+        help="absolute path of the main ledger file",
+    )
+    parser.add_argument(
+        "--no-bql",
+        dest="bql",
+        action="store_false",
+        default=_flag_env(env, "BEAN_MCP_BQL", True),
+        help="do not register the raw BQL tool",
+    )
+    parser.add_argument(
+        "--no-mask",
+        dest="mask",
+        action="store_false",
+        default=_flag_env(env, "BEAN_MCP_MASK", True),
+        help="do not mask account and card numbers",
+    )
+    parser.add_argument(
+        "--query-timeout",
+        type=float,
+        default=float(env.get("BEAN_MCP_QUERY_TIMEOUT", "30")),
+        help="seconds before a BQL query is stopped",
+    )
+    parser.add_argument(
+        "--query-memory-mb",
+        type=int,
+        default=int(env.get("BEAN_MCP_QUERY_MEMORY_MB", "1024")),
+        help="memory in MB that a BQL query may use above the server's own",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="load the ledger, print the settings and errors, then exit",
+    )
+    args = parser.parse_args(argv)
+    settings = Settings(
+        ledger=args.ledger or None,
+        bql=args.bql,
+        mask=args.mask,
+        query_timeout=args.query_timeout,
+        query_memory_mb=args.query_memory_mb,
+    )
+    return settings, args.check
