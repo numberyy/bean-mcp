@@ -5,9 +5,9 @@ Loads with beancount's private loader._load, as Fava does, so no pickle cache
 is read or written and a read-only mount works. A tool call that finds the
 files changed waits for the reload; it never sees a half-loaded ledger.
 
-Each load is turned into a served view: every text is masked (when masking is
-on) and every path is relative to the ledger folder. BQL and all tools see
-only this view, so no query, error or column name can reach the original text.
+Each load is turned into a served view: every path is relative to the ledger
+folder, and free text is masked when masking is on. BQL and all tools see only
+this view, so no query, error or column name can reach the original text.
 """
 
 import datetime
@@ -78,86 +78,89 @@ class Snapshot:
 
 
 # An IBAN: two letters, two check digits, then 11 to 30 letters or digits,
-# optionally in groups of four. Shorter codes, such as a 12-character ISIN,
-# are not IBANs.
+# optionally in groups of four. No word boundaries: imported text glues
+# numbers to words ("VISA4000…", "_DE89…").
 _IBAN = re.compile(
-    r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,3})?\b", re.IGNORECASE
+    r"[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,3})?", re.IGNORECASE
 )
+# Shorter codes, such as a 12-character ISIN, are not IBANs.
 _IBAN_MIN_CHARS = 15
 # A card or account number: 12 to 19 digits, optionally split by spaces or dashes.
-_LONG_NUMBER = re.compile(r"\b\d(?:[ -]?\d){11,18}\b")
-# Commodity codes identify prices and lots; masking them would break both.
-_COMMODITY_FIELDS = {"currency", "currencies", "operating_currency"}
-# Values that hold only numbers, dates and commodity codes: nothing to mask.
+_LONG_NUMBER = re.compile(r"(?<!\d)\d(?:[ -]?\d){11,18}(?!\d)")
+# Fields that hold free text. Only these, and metadata values, are masked:
+# identifiers (accounts, commodities, tags, links, metadata keys) never are,
+# so masking cannot merge accounts or break prices.
+_FREE_TEXT = {"narration", "payee", "comment", "description", "label", "message"}
+# Values that hold only numbers, dates and commodity codes: nothing to change.
 _NO_TEXT = (Decimal, datetime.date, int, Amount)
 
 
-class _View:
-    """Makes the served view of loaded values: masked text, relative paths.
+def _last_four(match: re.Match[str]) -> str:
+    number = re.sub(r"[ -]", "", match.group())
+    if not number.isdigit() and len(number) < _IBAN_MIN_CHARS:
+        return match.group()
+    return f"[masked …{number[-4:]}]"
 
-    A masked number keeps its last four characters. Two different numbers
-    with the same last four stay apart ("[masked …9011 #2]", in ledger order),
-    so masked accounts and groups do not merge.
-    """
+
+def mask(text: str) -> str:
+    """Replace IBANs and long card or account numbers, keeping the last four."""
+    return _LONG_NUMBER.sub(_last_four, _IBAN.sub(_last_four, text))
+
+
+class _View:
+    """Makes the served view of loaded values: relative paths everywhere, and
+    masked free text when masking is on. Masking is best effort: it finds
+    numbers by pattern."""
 
     def __init__(self, root: Path, masked: bool) -> None:
         self.prefix = str(root) + os.sep
         self.masked = masked
-        self._texts: dict[str, str] = {}  # most texts repeat: accounts, files, payees
-        self._labels: dict[str, str] = {}
-        self._last_four: Counter[str] = Counter()
-
-    def _label(self, match: re.Match[str]) -> str:
-        number = re.sub(r"[ -]", "", match.group()).upper()
-        if not number.isdigit() and len(number) < _IBAN_MIN_CHARS:
-            return match.group()
-        if number not in self._labels:
-            self._last_four[number[-4:]] += 1
-            count = self._last_four[number[-4:]]
-            suffix = f" #{count}" if count > 1 else ""
-            self._labels[number] = f"[masked …{number[-4:]}{suffix}]"
-        return self._labels[number]
+        # Most texts repeat (accounts, files, payees): change each one once.
+        self._texts: dict[tuple[str, bool], str] = {}
 
     def path(self, value: Any) -> Any:
         if not isinstance(value, str) or value.startswith("<"):
             return value
         if value.startswith(self.prefix):
-            return self.text(value[len(self.prefix) :])
-        return self.text(Path(value).name)
+            return value[len(self.prefix) :]
+        return Path(value).name
 
-    def text(self, value: str) -> str:
-        served = self._texts.get(value)
+    def text(self, value: str, free: bool) -> str:
+        served = self._texts.get((value, free))
         if served is None:
             served = value.replace(self.prefix, "")
-            if self.masked:
-                served = _LONG_NUMBER.sub(self._label, _IBAN.sub(self._label, served))
-            self._texts[value] = served
+            if free and self.masked:
+                served = mask(served)
+            self._texts[(value, free)] = served
         return served
 
-    def field(self, name: Any, value: Any) -> Any:
+    def field(self, name: str, value: Any, free: bool) -> Any:
         if name == "filename":
             return self.path(value)
-        if name in _COMMODITY_FIELDS:
-            return value
-        return self(value)
+        if name == "meta":
+            return self.meta(value)
+        return self(value, free or name in _FREE_TEXT)
 
-    def __call__(self, value: Any) -> Any:
+    def meta(self, value: Any) -> Any:
+        if not isinstance(value, dict):
+            return self(value)
+        return {k: self.field(k, v, free=True) for k, v in value.items()}
+
+    def __call__(self, value: Any, free: bool = False) -> Any:
         if isinstance(value, str):
-            return self.text(value)
+            return self.text(value, free)
         if value is None or isinstance(value, _NO_TEXT):
             return value
         if isinstance(value, tuple) and hasattr(value, "_fields"):  # entry, posting
             fields = {
-                k: self.field(k, v)
+                k: self.field(k, v, free)
                 for k, v in value._asdict().items()  # pyright: ignore[reportAttributeAccessIssue] -- namedtuple checked above
             }
             return type(value)(**fields)
         if isinstance(value, dict):
-            return {self(k): self.field(k, v) for k, v in value.items()}
-        if isinstance(value, list | tuple):
-            return type(value)(self(v) for v in value)
-        if isinstance(value, frozenset | set):
-            return type(value)(self(v) for v in value)
+            return {k: self.field(k, v, free) for k, v in value.items()}
+        if isinstance(value, list | tuple | frozenset | set):
+            return type(value)(self(v, free) for v in value)
         return value
 
 

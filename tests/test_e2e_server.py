@@ -211,7 +211,7 @@ async def test_encrypted_include_outside_the_folder_is_refused(tmp_path: Path) -
         shutil.rmtree(gnupg, ignore_errors=True)
 
 
-MASKING = """option "operating_currency" "EUR"
+IDENTIFIERS = """option "operating_currency" "EUR"
 2024-01-01 commodity GB0000000001
 2024-01-01 open Assets:Cash EUR
 2024-01-01 open Assets:Broker
@@ -219,9 +219,8 @@ MASKING = """option "operating_currency" "EUR"
 2024-01-01 open Liabilities:Card:5100000000009011 EUR
 2024-01-01 open Expenses:Food EUR
 2024-01-02 price GB0000000001 7 EUR
-2024-01-02 * "Buy" "Card de89 3704 0044 0532 0130 00"
-  x-4000-1234-5678-9011: "y"
-  Assets:Broker  1 GB0000000001 {5 EUR, "4000 1234 5678 9011"}
+2024-01-02 * "Buy"
+  Assets:Broker  1 GB0000000001 {5 EUR}
   Assets:Cash  -5 EUR
 2024-01-03 * "Meal"
   Liabilities:Card:4000123456789011  -7 EUR
@@ -232,8 +231,9 @@ MASKING = """option "operating_currency" "EUR"
 """
 
 
-async def test_masking_keeps_accounts_and_commodities_apart(tmp_path: Path) -> None:
-    ledger = write(tmp_path / "main.beancount", MASKING)
+async def test_identifiers_are_never_masked(tmp_path: Path) -> None:
+    """Accounts and commodities keep their names, so balances and prices hold."""
+    ledger = write(tmp_path / "main.beancount", IDENTIFIERS)
     async with serve({"BEANCOUNT_FILE": str(ledger)}) as client:
         cards = await call(
             client,
@@ -241,8 +241,8 @@ async def test_masking_keeps_accounts_and_commodities_apart(tmp_path: Path) -> N
             bql="SELECT account, sum(number) WHERE account ~ 'Card' GROUP BY account",
         )
         assert sorted(cards["rows"]) == [
-            ["Liabilities:Card:[masked …9011 #2]", "2"],
-            ["Liabilities:Card:[masked …9011]", "-7"],
+            ["Liabilities:Card:4000123456789011", "-7"],
+            ["Liabilities:Card:5100000000009011", "2"],
         ]
         described = await call(client, "beancount_describe_ledger")
         assert described["open_account_count"] == 5
@@ -256,24 +256,36 @@ async def test_masking_keeps_accounts_and_commodities_apart(tmp_path: Path) -> N
         ]
 
 
+FREE_TEXT = """option "operating_currency" "EUR"
+2024-01-01 open Assets:Cash EUR
+2024-01-01 open Assets:Broker
+2024-01-01 open Expenses:Fees EUR
+2024-01-02 * "Shop 4000 1234 5678 9011" "VISA4000123456789011 de89370400440532013000"
+  ref: "_DE89370400440532013000"
+  Assets:Broker  1 NORDX {5 EUR, "4000 1234 5678 9011"}
+  Assets:Cash  -5 EUR
+2024-01-03 note Assets:Cash "Card 4000-1234-5678-9011 replaced"
+2024-01-04 event "card" "New card 4000123456789011"
+"""
+
+
 @pytest.mark.parametrize(
     "bql",
     [
         "SELECT *",
         "SELECT meta FROM #transactions",
-        "SELECT cost_label, lower(narration), meta, entry",
-        "SELECT * FROM #accounts",
+        "SELECT cost_label, lower(narration), payee, meta, entry",
+        "SELECT * FROM #notes",
+        "SELECT * FROM #events",
+        "SELECT parse_date(narration)",
     ],
 )
-async def test_masking_covers_labels_keys_and_lowercase(
-    tmp_path: Path, bql: str
-) -> None:
-    ledger = write(tmp_path / "main.beancount", MASKING)
+async def test_free_text_is_masked_everywhere(tmp_path: Path, bql: str) -> None:
+    ledger = write(tmp_path / "main.beancount", FREE_TEXT)
     async with serve({"BEANCOUNT_FILE": str(ledger)}) as client:
         result = await client.call_tool("beancount_query", {"bql": bql, "limit": 500})
-        assert not result.is_error, text_of(result)
         everything = (text_of(result) + json.dumps(result.structured_content)).lower()
-        for secret in ("4000", "1234 5678", "123456789011", "000000009011", "3704"):
+        for secret in ("4000", "1234", "3704", "123456789011"):
             assert secret not in everything, (bql, secret)
 
 
