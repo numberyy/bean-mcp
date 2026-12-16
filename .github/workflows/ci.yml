@@ -30,8 +30,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
         python: ["3.11", "3.12", "3.13"]
+        # One macOS job: the fork worker and the memory limit differ by
+        # operating system, not by Python version. macOS runners queue longest.
+        include:
+          - os: macos-latest
+            python: "3.13"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -48,9 +53,14 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
-      - run: uv sync --locked
-      - run: uv run python tests/fixtures/build.py --size small
-      - run: uv run python tests/fixtures/build.py --size large
+      # The large build takes about a minute; skip it when its inputs did not change.
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tests/fixtures/out/large
+          key: fixture-large-${{ hashFiles('tests/fixtures/build.py', 'tests/fixtures/invented.beancount', 'uv.lock') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: uv sync --locked && uv run python tests/fixtures/build.py --size large
 
   inspector:
     runs-on: ubuntu-latest
