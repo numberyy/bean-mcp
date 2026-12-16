@@ -74,11 +74,12 @@ def cell(value: Any) -> str:
     if value is None:
         return ""
     if isinstance(value, dict) and set(value) == {"number", "currency"}:
-        return f"{value['number']} {value['currency']}"
-    if isinstance(value, dict) and "units" in value:
+        return f"{cell(value['number'])} {cell(value['currency'])}"
+    if isinstance(value, dict) and set(value) == {"units", "cost"}:
         text = cell(value["units"])
-        if value.get("cost"):
-            text += f" {{{value['cost']['number']} {value['cost']['currency']}}}"
+        cost = value["cost"]
+        if isinstance(cost, dict) and {"number", "currency"} <= set(cost):
+            text += f" {{{cell(cost['number'])} {cell(cost['currency'])}}}"
         return text
     if isinstance(value, list):
         return ", ".join(cell(v) for v in value)

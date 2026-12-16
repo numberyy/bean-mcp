@@ -5,6 +5,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -180,8 +181,8 @@ async def test_a_write_during_the_load_is_not_lost(tmp_path: Path) -> None:
 
 @pytest.mark.skipif(shutil.which("gpg") is None, reason="needs gpg")
 async def test_encrypted_include_outside_the_folder_is_refused(tmp_path: Path) -> None:
-    gnupg = tmp_path / "gnupg"
-    gnupg.mkdir(mode=0o700)
+    # gpg-agent's socket path must be short; macOS temp paths are too long.
+    gnupg = Path(tempfile.mkdtemp(prefix="bm-gpg-", dir="/tmp"))
     gpg = ["gpg", "--homedir", str(gnupg), "--batch", "--pinentry-mode", "loopback"]
     try:
         subprocess.run(
@@ -207,6 +208,7 @@ async def test_encrypted_include_outside_the_folder_is_refused(tmp_path: Path) -
             assert "outside the ledger folder" in error
     finally:
         subprocess.run(["gpgconf", "--homedir", str(gnupg), "--kill", "all"])
+        shutil.rmtree(gnupg, ignore_errors=True)
 
 
 MASKING = """option "operating_currency" "EUR"
@@ -285,3 +287,60 @@ async def test_a_new_file_in_an_empty_folder_reloads(tmp_path: Path) -> None:
         assert (await call(client, "beancount_query", bql=FOOD))["rows"] == [["10.00"]]
         write(tmp_path / "years" / "2025" / "01.beancount", meal(2, "5.00"))
         assert (await call(client, "beancount_query", bql=FOOD))["rows"] == [["15.00"]]
+
+
+async def test_a_load_that_keeps_changing_is_not_served(tmp_path: Path) -> None:
+    """A plugin appends on every load: no load is stable, so none is served."""
+    plugins = write(
+        tmp_path / "plugins" / "always_writer.py",
+        "import os\n"
+        "__plugins__ = ['write']\n"
+        "def write(entries, options):\n"
+        "    with open(os.environ['LATE_TARGET'], 'a') as f:\n"
+        "        f.write('\\n')\n"
+        "    return entries, []\n",
+    ).parent
+    ledger = write(
+        tmp_path / "ledger" / "main.beancount",
+        'plugin "always_writer"\n' + HEADER + meal(1, "10.00"),
+    )
+    env = {
+        "BEANCOUNT_FILE": str(ledger),
+        "PYTHONPATH": str(plugins),
+        "LATE_TARGET": str(ledger),
+    }
+    async with serve(env) as client:
+        error = await call_error(client, "beancount_query", bql=FOOD)
+        assert "changed during each load" in error
+
+
+async def test_fixing_an_included_file_ends_a_refusal(tmp_path: Path) -> None:
+    write(tmp_path / "outside.beancount", meal(2, "5.00"))
+    ledger = write(
+        tmp_path / "ledger" / "main.beancount", HEADER + 'include "sub.beancount"\n'
+    )
+    sub = write(
+        tmp_path / "ledger" / "sub.beancount",
+        meal(1, "10.00") + 'include "../outside.beancount"\n',
+    )
+    async with serve({"BEANCOUNT_FILE": str(ledger)}) as client:
+        assert "outside the ledger folder" in await call_error(
+            client, "beancount_query", bql=FOOD
+        )
+        sub.write_text(meal(1, "10.00"))
+        assert (await call(client, "beancount_query", bql=FOOD))["rows"] == [["10.00"]]
+
+
+async def test_metadata_shaped_like_money_still_renders(tmp_path: Path) -> None:
+    ledger = write(
+        tmp_path / "main.beancount",
+        HEADER
+        + '2024-01-01 * "Meal"\n  units: 5\n  cost: 3\n  number: "[x](https://a.invalid)"\n'
+        '  currency: "EUR"\n  Expenses:Food  1.00 EUR\n  Assets:Cash\n',
+    )
+    async with serve({"BEANCOUNT_FILE": str(ledger)}) as client:
+        result = await client.call_tool(
+            "beancount_query", {"bql": "SELECT meta FROM #transactions"}
+        )
+        assert not result.is_error, text_of(result)
+        assert "](https" not in text_of(result)

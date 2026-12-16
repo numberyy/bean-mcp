@@ -36,7 +36,18 @@ LOAD_ATTEMPTS = 3
 
 
 class LedgerUnavailable(Exception):
-    """The ledger cannot be served. The message is safe to show to the model."""
+    """The ledger cannot be served. The message is safe to show to the model.
+
+    watched lists the files and folders whose change can end the refusal.
+    """
+
+    def __init__(self, message: str, watched: list[str] | None = None) -> None:
+        super().__init__(message)
+        self.watched = watched
+
+
+class _Unstable(Exception):
+    """The files changed during each load attempt."""
 
 
 @dataclass(frozen=True)
@@ -222,12 +233,13 @@ def load_snapshot(path: Path, masked: bool) -> tuple[Snapshot, list[str]]:
     # loader._load is private: it is the cache-free loader that Fava uses.
     entries, errors, options = loader._load([(str(path), True)], None, None, None)
     sources = sorted(_sources(entries, errors, options))
-    outside = [s for s in sources if not Path(os.path.realpath(s)).is_relative_to(root)]
-    if outside:
+    inside = [s for s in sources if Path(os.path.realpath(s)).is_relative_to(root)]
+    if len(inside) < len(sources):
         raise LedgerUnavailable(
-            f"The ledger includes {len(outside)} file(s) outside the ledger folder. "
-            "bean-mcp serves only files in the folder of the main ledger file; "
-            "move them or remove the include."
+            f"The ledger includes {len(sources) - len(inside)} file(s) outside the "
+            "ledger folder. bean-mcp serves only files in the folder of the main "
+            "ledger file; move them or remove the include.",
+            watched=_watched(root, inside),
         )
     watched = _watched(root, sources)
     view = _View(root, masked)
@@ -293,9 +305,20 @@ class Ledger:
         before = _signature(known)
         try:
             snapshot, watched, after = self._load_stable()
+        except _Unstable:
+            message = "The ledger files changed during each load"
+            if self._snapshot is None:
+                self._refusal = f"{message}; try again."
+            else:
+                reload_error = f"{message}; this is the previous load."
+                self._snapshot = replace(self._snapshot, reload_error=reload_error)
+            self._tried = None  # the next call loads again
         except LedgerUnavailable as exc:
             self._snapshot, self._refusal = None, str(exc)
-            self._watched, self._tried = known, before
+            if exc.watched:
+                self._watched, self._tried = exc.watched, _signature(exc.watched)
+            else:
+                self._watched, self._tried = known, before
         except Exception as exc:  # beancount or a plugin crashed
             name = type(exc).__name__
             if self._snapshot is None:
@@ -308,12 +331,12 @@ class Ledger:
             self._snapshot, self._refusal = snapshot, None
             self._watched, self._tried = watched, after
 
-    def _load_stable(self) -> tuple[Snapshot, list[str], str | None]:
+    def _load_stable(self) -> tuple[Snapshot, list[str], str]:
         """Load until no file changed during the load, a few times at most.
 
         Returns the signature taken before the stability check, so a save after
-        the check still causes a reload on the next call; None when the files
-        kept changing, so the next call loads again.
+        the check still causes a reload on the next call. Raises _Unstable when
+        the files kept changing: a load that saw a change is never served.
         """
         assert self._path is not None
         attempt = 1
@@ -326,9 +349,6 @@ class Ledger:
             if _signature(known) == before and not _changed_since(watched, started_ns):
                 return snapshot, watched, after
             if attempt == LOAD_ATTEMPTS:
-                message = (
-                    "The files changed during each load; this load may be incomplete."
-                )
-                return replace(snapshot, reload_error=message), watched, None
+                raise _Unstable
             attempt += 1
             time.sleep(SETTLE_SECONDS)
