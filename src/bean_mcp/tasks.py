@@ -69,7 +69,9 @@ class Description(Result):
     open_account_count: int
     bql_enabled: bool = Field(description="Whether beancount_query is available.")
     bql_tables: list[BqlTable] | None = Field(
-        default=None, description='Only when section is "bql".'
+        default=None,
+        description='Only when section is "bql". Query a table with '
+        "SELECT ... FROM #name; with no FROM, a query reads #postings.",
     )
 
 
@@ -122,7 +124,12 @@ class Column(BaseModel):
 Cell = Annotated[
     JsonValue,
     WithJsonSchema(
-        {"type": ["string", "integer", "boolean", "null", "object", "array"]}
+        {
+            "anyOf": [
+                {"type": kind}
+                for kind in ("string", "integer", "boolean", "null", "object", "array")
+            ]
+        }
     ),
 ]
 

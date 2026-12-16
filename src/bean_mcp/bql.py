@@ -121,7 +121,8 @@ def _child(
     except MemoryError:
         out.send(("memory", None))
     except Exception as exc:
-        out.send(("error", f"{type(exc).__name__}: {exc}"))
+        message = f"{type(exc).__name__}: {exc}"
+        out.send(("error", message.replace(str(snapshot.root) + os.sep, "")))
 
 
 def run(

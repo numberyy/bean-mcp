@@ -68,3 +68,12 @@ jobs:
               --protocol-era "$era" --method tools/list \
               uvx --python 3.13 --from dist/bean_mcp-*.whl bean-mcp
           done
+
+  # The one required check: it passes only when every job above passed, so
+  # job names can change without a change to the branch rules.
+  ci-ok:
+    if: always()
+    needs: [lint, test, fixtures, inspector]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}" = true
