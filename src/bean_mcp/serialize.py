@@ -2,12 +2,12 @@
 """The one serialiser that every tool uses.
 
 Money is a decimal string plus a currency, never a float. Ledger text can
-come from outside parties (a bank import copies what a payer wrote), so text
-is masked here and escaped when it goes into the markdown half of a result.
+come from outside parties (a bank import copies what a payer wrote): mask()
+makes the served view of the ledger (see ledger.py), and escape_md() keeps
+that text from rendering when it goes into the markdown half of a result.
 """
 
 import datetime
-import os
 import re
 from collections.abc import Iterable, Sequence
 from decimal import Decimal
@@ -46,18 +46,14 @@ def money(amount: Amount) -> dict[str, str]:
     return {"number": str(amount.number), "currency": amount.currency}
 
 
-def to_json(value: Any, masked: bool, root: str) -> Any:
+def to_json(value: Any) -> Any:
     """A plain JSON value for one beancount or beanquery value.
 
-    Paths inside the ledger folder (root) become relative; entry metadata,
-    which holds the absolute file name, is left out.
+    Values come from the served view, so text is already masked. Entry
+    metadata is left out of whole entries.
     """
-    if value is None or isinstance(value, bool | int):
+    if value is None or isinstance(value, bool | int | str):
         return value
-    if isinstance(value, str):
-        if value.startswith(root + os.sep):
-            value = value[len(root) + 1 :]
-        return mask(value) if masked else value
     if isinstance(value, Decimal):
         return str(value)
     if isinstance(value, datetime.date):
@@ -74,20 +70,20 @@ def to_json(value: Any, masked: bool, root: str) -> Any:
     if isinstance(value, Position):
         return {
             "units": money(value.units),
-            "cost": to_json(value.cost, masked, root) if value.cost else None,
+            "cost": to_json(value.cost) if value.cost else None,
         }
     if isinstance(value, Inventory):
-        return [to_json(position, masked, root) for position in value]
+        return [to_json(position) for position in value]
     if isinstance(value, tuple) and hasattr(value, "_asdict"):  # a directive or posting
         fields = {k: v for k, v in value._asdict().items() if k != "meta"}  # pyright: ignore[reportAttributeAccessIssue] -- namedtuple checked above
-        return {"type": type(value).__name__, **to_json(fields, masked, root)}
+        return {"type": type(value).__name__, **to_json(fields)}
     if isinstance(value, set | frozenset):
-        return sorted(to_json(v, masked, root) for v in value)
+        return sorted(to_json(v) for v in value)
     if isinstance(value, dict):
-        return {str(k): to_json(v, masked, root) for k, v in value.items()}
+        return {str(k): to_json(v) for k, v in value.items()}
     if isinstance(value, Iterable):
-        return [to_json(v, masked, root) for v in value]
-    return to_json(str(value), masked, root)
+        return [to_json(v) for v in value]
+    return str(value)
 
 
 def cell(value: Any) -> str:

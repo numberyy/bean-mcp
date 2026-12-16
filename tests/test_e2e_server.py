@@ -86,13 +86,13 @@ async def test_query_time_limit(small_ledger: Path) -> None:
 
 @pytest.mark.skipif(sys.platform != "linux", reason="the memory limit is Linux-only")
 async def test_query_memory_limit(small_ledger: Path) -> None:
-    # 32 MB fails for a real reason: this query needs about 100 MB on the small
-    # fixture. A limit near 1 MB fails anywhere, also where the child cannot report.
-    env = {"BEANCOUNT_FILE": str(small_ledger), "BEAN_MCP_QUERY_MEMORY_MB": "32"}
+    # This query needs about 32 MB more in the server on the small fixture. A
+    # limit near 1 MB fails anywhere, also where the child cannot report.
+    env = {"BEANCOUNT_FILE": str(small_ledger), "BEAN_MCP_QUERY_MEMORY_MB": "8"}
     bql = "SELECT date, balance, position, narration"
     async with serve(env) as client:
         error = await call_error(client, "beancount_query", bql=bql)
-        assert "more than 32 MB" in error
+        assert "8 MB" in error
 
 
 def test_check_exit_codes(small_ledger: Path, tmp_path: Path) -> None:
@@ -113,3 +113,96 @@ def test_check_exit_codes(small_ledger: Path, tmp_path: Path) -> None:
     error_line = next(line for line in failed.stdout.splitlines() if "failed" in line)
     assert error_line.strip().startswith("invented.beancount:")
     assert str(tmp_path) not in error_line
+
+
+def write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+FOOD = "SELECT sum(number) AS total WHERE account = 'Expenses:Food'"
+HEADER = (
+    'option "operating_currency" "EUR"\n'
+    "2024-01-01 open Assets:Cash EUR\n"
+    "2024-01-01 open Expenses:Food EUR\n"
+)
+
+
+def meal(day: int, amount: str) -> str:
+    return f'2024-01-{day:02d} * "Meal"\n  Expenses:Food  {amount} EUR\n  Assets:Cash\n'
+
+
+async def test_new_file_for_an_include_pattern_reloads(tmp_path: Path) -> None:
+    ledger = write(
+        tmp_path / "main.beancount",
+        HEADER + 'include "months/*.beancount"\ninclude "later.beancount"\n',
+    )
+    write(tmp_path / "months" / "01.beancount", meal(1, "10.00"))
+    async with serve({"BEANCOUNT_FILE": str(ledger)}) as client:
+        first = await call(client, "beancount_query", bql=FOOD)
+        assert first["rows"] == [["10.00"]] and first["load_error_count"] == 1
+        write(tmp_path / "months" / "02.beancount", meal(2, "5.00"))
+        write(tmp_path / "later.beancount", meal(3, "1.00"))
+        second = await call(client, "beancount_query", bql=FOOD)
+        assert second["rows"] == [["16.00"]] and second["load_error_count"] == 0
+
+
+async def test_a_write_during_the_load_is_not_lost(tmp_path: Path) -> None:
+    """A plugin appends to the ledger after parsing: the server loads again."""
+    plugins = write(
+        tmp_path / "plugins" / "late_writer.py",
+        "import os\n"
+        "__plugins__ = ['write_once']\n"
+        "def write_once(entries, options):\n"
+        "    marker = os.environ['LATE_MARKER']\n"
+        "    if not os.path.exists(marker):\n"
+        "        open(marker, 'w').close()\n"
+        "        with open(os.environ['LATE_TARGET'], 'a') as f:\n"
+        f"            f.write({meal(2, '5.00')!r})\n"
+        "    return entries, []\n",
+    ).parent
+    ledger = write(
+        tmp_path / "ledger" / "main.beancount",
+        'plugin "late_writer"\n' + HEADER + meal(1, "10.00"),
+    )
+    env = {
+        "BEANCOUNT_FILE": str(ledger),
+        "PYTHONPATH": str(plugins),
+        "LATE_MARKER": str(tmp_path / "written"),
+        "LATE_TARGET": str(ledger),
+    }
+    async with serve(env) as client:
+        result = await call(client, "beancount_query", bql=FOOD)
+        assert result["rows"] == [["15.00"]] and result["reload_error"] is None
+
+
+@pytest.mark.skipif(shutil.which("gpg") is None, reason="needs gpg")
+async def test_encrypted_include_outside_the_folder_is_refused(tmp_path: Path) -> None:
+    gnupg = tmp_path / "gnupg"
+    gnupg.mkdir(mode=0o700)
+    gpg = ["gpg", "--homedir", str(gnupg), "--batch", "--pinentry-mode", "loopback"]
+    try:
+        subprocess.run(
+            [*gpg, "--passphrase", "", "--quick-gen-key", "test@example.invalid"],
+            check=True,
+            capture_output=True,
+        )
+        plain = write(tmp_path / "plain", "2024-01-01 open Assets:Secret\n")
+        (tmp_path / "outside").mkdir()
+        subprocess.run(
+            [*gpg, "--trust-model", "always", "-r", "test@example.invalid", "-o",
+             str(tmp_path / "outside" / "secret.beancount.gpg"), "-e", str(plain)],
+            check=True,
+            capture_output=True,
+        )  # fmt: skip
+        ledger = write(
+            tmp_path / "ledger" / "main.beancount",
+            HEADER + 'include "../outside/secret.beancount.gpg"\n',
+        )
+        env = {"BEANCOUNT_FILE": str(ledger), "GNUPGHOME": str(gnupg)}
+        async with serve(env) as client:
+            error = await call_error(client, "beancount_describe_ledger")
+            assert "outside the ledger folder" in error
+    finally:
+        subprocess.run(["gpgconf", "--homedir", str(gnupg), "--kill", "all"])

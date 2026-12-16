@@ -186,7 +186,6 @@ def query(
             statement,
             offset=offset,
             limit=limit,
-            masked=settings.mask,
             timeout=settings.query_timeout,
             memory_mb=settings.query_memory_mb,
         )

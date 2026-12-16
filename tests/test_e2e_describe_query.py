@@ -138,3 +138,30 @@ async def test_filename_column_is_relative(client: Client) -> None:
         client, "beancount_query", bql="SELECT DISTINCT filename ORDER BY filename"
     )
     assert q["rows"] == [["invented.beancount"], ["main.beancount"]]
+
+
+@pytest.mark.parametrize(
+    "bql",
+    [
+        "SELECT parse_date(narration) WHERE date = 2024-08-20",
+        "SELECT lower(narration), upper(narration) WHERE date = 2024-08-20",
+        "SELECT account, narration, sum(number) WHERE date = 2024-08-20 "
+        "GROUP BY 1, 2 PIVOT BY account, narration",
+        "SELECT repr(filename), str(entry_meta('iban')) WHERE date = 2024-08-20",
+    ],
+)
+async def test_masked_text_cannot_be_recovered(
+    client: Client, small_ledger: Path, bql: str
+) -> None:
+    """BQL runs on the masked view, so errors, functions and pivot headers are safe."""
+    result = await client.call_tool("beancount_query", {"bql": bql})
+    everything = (text_of(result) + json.dumps(result.structured_content)).lower()
+    for secret in ("4000", "1234 5678", "de00", "9012 3456", str(small_ledger.parent)):
+        assert secret.lower() not in everything, (bql, secret)
+    assert "masked" in everything
+
+
+async def test_ledger_text_in_errors_is_escaped(client: Client) -> None:
+    bql = "SELECT parse_date(narration) WHERE date = 2024-05-06 AND account ~ 'Groc'"
+    error = await call_error(client, "beancount_query", bql=bql)
+    assert "](https" not in error and r"\]\(https" in error

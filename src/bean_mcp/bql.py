@@ -9,12 +9,16 @@ connection, so a table that an earlier query made cannot leak into it.
 A query has no cost limit in beanquery (a `balance` column took 43 s and
 5.6 GB at 115k entries, and LIMIT does not bound it). So each query runs in a
 child process forked from the server, which already holds the loaded ledger.
-The child has a memory limit; the parent kills it at the time limit.
+The child has a memory limit; the parent kills it at the time limit. At most
+MAX_WORKERS children run at once, so parallel calls cannot multiply the
+memory limit; a call that waits for a free worker spends its own time limit.
 """
 
 import multiprocessing
 import os
 import resource
+import threading
+import time
 from dataclasses import dataclass
 from multiprocessing.connection import Connection
 from typing import Any
@@ -24,10 +28,12 @@ from beanquery import parser
 from beanquery.parser import ast
 
 from bean_mcp.ledger import Snapshot
-from bean_mcp.serialize import to_json
+from bean_mcp.serialize import escape_md, to_json
 
 ALLOWED = (ast.Select, ast.Journal, ast.Balances)
 MAX_BQL_CHARS = 4000
+MAX_WORKERS = 2
+_workers = threading.BoundedSemaphore(MAX_WORKERS)
 
 
 class QueryError(Exception):
@@ -95,14 +101,12 @@ def _child(
     statement: str,
     offset: int,
     limit: int,
-    masked: bool,
     memory_mb: int,
 ) -> None:
     devnull = os.open(os.devnull, os.O_WRONLY)
     os.dup2(devnull, 1)  # stdout is the MCP stream; the child must never write to it
     try:
         _limit_memory(memory_mb)
-        root = str(snapshot.root)
         connection = beanquery.connect(
             "beancount:",
             entries=snapshot.entries,
@@ -113,16 +117,12 @@ def _child(
         rows = cursor.fetchall()
         description = cursor.description or []
         columns = [{"name": c.name, "type": c.datatype.__name__} for c in description]
-        page = [
-            [to_json(v, masked, root) for v in row]
-            for row in rows[offset : offset + limit]
-        ]
+        page = [[to_json(v) for v in row] for row in rows[offset : offset + limit]]
         out.send(("ok", QueryResult(columns, page, len(rows))))
     except MemoryError:
         out.send(("memory", None))
     except Exception as exc:
-        message = f"{type(exc).__name__}: {exc}"
-        out.send(("error", message.replace(str(snapshot.root) + os.sep, "")))
+        out.send(("error", escape_md(f"{type(exc).__name__}: {exc}")))
 
 
 def run(
@@ -131,22 +131,44 @@ def run(
     *,
     offset: int,
     limit: int,
-    masked: bool,
     timeout: float,
     memory_mb: int,
 ) -> QueryResult:
     """Run a fenced statement in a child process. Blocks; call it from a thread."""
+    started = time.monotonic()
+    if not _workers.acquire(timeout=timeout):
+        raise QueryError(
+            f"{MAX_WORKERS} other queries were still running after {timeout:g} s. "
+            "Try again, or send fewer queries at once."
+        )
+    try:
+        return _run_child(
+            snapshot, statement, offset, limit, started, timeout, memory_mb
+        )
+    finally:
+        _workers.release()
+
+
+def _run_child(
+    snapshot: Snapshot,
+    statement: str,
+    offset: int,
+    limit: int,
+    started: float,
+    timeout: float,
+    memory_mb: int,
+) -> QueryResult:
     context = multiprocessing.get_context("fork")
     receive, send = context.Pipe(duplex=False)
     child = context.Process(
         target=_child,
-        args=(send, snapshot, statement, offset, limit, masked, memory_mb),
+        args=(send, snapshot, statement, offset, limit, memory_mb),
         daemon=True,
     )
     child.start()
     send.close()
     try:
-        if not receive.poll(timeout):
+        if not receive.poll(max(started + timeout - time.monotonic(), 0)):
             raise QueryError(
                 f"The query ran longer than {timeout:g} s and was stopped. Narrow it "
                 "with WHERE (dates, accounts), or avoid the balance column over long "

@@ -119,7 +119,7 @@ class Tools:
 def make_ledger(settings: Settings) -> Ledger:
     """The ledger from settings; a bad path is reported by every tool call."""
     try:
-        return Ledger(settings.ledger_path())
+        return Ledger(settings.ledger_path(), masked=settings.mask)
     except ValueError as exc:
         return Ledger(None, setup_error=str(exc))
 
@@ -164,14 +164,14 @@ def run_check(settings: Settings) -> int:
     for name, value in vars(settings).items():
         print(f"  {name}: {value}")
     try:
-        snapshot = Ledger(settings.ledger_path()).get()
-    except (ValueError, LedgerUnavailable) as exc:
+        snapshot = make_ledger(settings).get()
+    except LedgerUnavailable as exc:
         print(f"error: {exc}")
         return 1
     print(f"loaded {len(snapshot.entries)} entries, {len(snapshot.errors)} error(s)")
     for error in snapshot.errors[:20]:
         source = error.source or {}
-        where = f"{snapshot.relative(source.get('filename'))}:{source.get('lineno')}"
+        where = f"{source.get('filename')}:{source.get('lineno')}"
         print(f"  {where}: {error.message}")
     return 1 if snapshot.errors else 0
 
