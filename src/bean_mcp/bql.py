@@ -14,6 +14,7 @@ MAX_WORKERS children run at once, so parallel calls cannot multiply the
 memory limit; a call that waits for a free worker spends its own time limit.
 """
 
+import json
 import multiprocessing
 import os
 import resource
@@ -34,6 +35,8 @@ ALLOWED = (ast.Select, ast.Journal, ast.Balances)
 MAX_BQL_CHARS = 4000
 MAX_WORKERS = 2
 _workers = threading.BoundedSemaphore(MAX_WORKERS)
+# A page stops early when its rows pass this size, so one result stays readable.
+MAX_PAGE_CHARS = 20_000
 
 
 class QueryError(Exception):
@@ -95,6 +98,18 @@ def _limit_memory(extra_mb: int) -> None:
     resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
 
 
+def _page(rows: list) -> list[list]:
+    """Serialise rows until the page reaches MAX_PAGE_CHARS; always one row."""
+    page, size = [], 0
+    for row in rows:
+        cells = [to_json(v) for v in row]
+        size += len(json.dumps(cells, ensure_ascii=False))
+        if page and size > MAX_PAGE_CHARS:
+            break
+        page.append(cells)
+    return page
+
+
 def _child(
     out: Connection,
     snapshot: Snapshot,
@@ -117,7 +132,7 @@ def _child(
         rows = cursor.fetchall()
         description = cursor.description or []
         columns = [{"name": c.name, "type": c.datatype.__name__} for c in description]
-        page = [[to_json(v) for v in row] for row in rows[offset : offset + limit]]
+        page = _page(rows[offset : offset + limit])
         out.send(("ok", QueryResult(columns, page, len(rows))))
     except MemoryError:
         out.send(("memory", None))

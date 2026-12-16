@@ -165,3 +165,24 @@ async def test_ledger_text_in_errors_is_escaped(client: Client) -> None:
     bql = "SELECT parse_date(narration) WHERE date = 2024-05-06 AND account ~ 'Groc'"
     error = await call_error(client, "beancount_query", bql=bql)
     assert "](https" not in error and r"\]\(https" in error
+
+
+async def test_wide_pages_stop_at_the_size_limit(client: Client) -> None:
+    bql = "SELECT date, account, narration, position, balance ORDER BY date LIMIT 200"
+    rows: list = []
+    pages = 0
+    cursor = None
+    while True:
+        args = {"bql": bql, "limit": 500} | ({"cursor": cursor} if cursor else {})
+        result = await client.call_tool("beancount_query", args)
+        page = result.structured_content
+        assert page is not None
+        assert len(json.dumps(page["rows"])) < 25_000
+        rows += page["rows"]
+        pages += 1
+        cursor = page["next_cursor"]
+        if cursor is None:
+            break
+        assert "size limit" in page["hint"]
+    assert len(rows) == page["total_rows"] == 200
+    assert pages > 1

@@ -201,8 +201,10 @@ def query(
         truncated=truncated,
         next_cursor=_cursor(snapshot.revision, statement, end) if truncated else None,
         hint=(
-            f"Rows {offset + 1} to {end} of {result.total_rows}. Pass next_cursor "
-            "for more, or narrow the query with WHERE or GROUP BY."
+            f"Rows {offset + 1} to {end} of {result.total_rows}"
+            + (" (the page reached the size limit)" if len(result.rows) < limit else "")
+            + ". Pass next_cursor for more, or narrow the query with WHERE, "
+            "GROUP BY or fewer columns."
         )
         if truncated
         else None,
