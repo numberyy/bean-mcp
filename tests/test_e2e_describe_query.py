@@ -186,3 +186,9 @@ async def test_wide_pages_stop_at_the_size_limit(client: Client) -> None:
         assert "size limit" in page["hint"]
     assert len(rows) == page["total_rows"] == 200
     assert pages > 1
+
+
+async def test_a_row_larger_than_a_page_is_refused(client: Client) -> None:
+    bql = "SELECT date, balance ORDER BY date DESC"
+    error = await call_error(client, "beancount_query", bql=bql, limit=1)
+    assert "Row 1 alone is larger than 20000 characters" in error
