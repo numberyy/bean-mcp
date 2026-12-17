@@ -1,0 +1,18 @@
+{
+  "name": "bean-mcp",
+  "version": "0.1.0.dev0",
+  "description": "Read-only tools for a Beancount ledger: balances, reports, search, prices and BQL.",
+  "author": { "name": "Nikhil Bery" },
+  "homepage": "https://github.com/numberyy/bean-mcp",
+  "repository": "https://github.com/numberyy/bean-mcp",
+  "license": "GPL-2.0-or-later",
+  "keywords": ["beancount", "accounting", "ledger", "mcp"],
+  "userConfig": {
+    "ledger": {
+      "type": "file",
+      "title": "Ledger file",
+      "description": "The main .beancount file of your ledger, as an absolute path.",
+      "required": true
+    }
+  }
+}

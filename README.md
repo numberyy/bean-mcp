@@ -39,7 +39,15 @@ the ledger does not load cleanly.
 Every client starts the same command, `uvx bean-mcp`, with `BEANCOUNT_FILE`
 set to the absolute path of your main ledger file.
 
-**Claude Code**
+**Claude Code plugin** (Claude Code 2.1.275 or later). The plugin asks for
+the ledger file, starts the server, and adds a skill that picks the right
+tool:
+
+```
+/plugin install bean-mcp --marketplace numberyy/bean-mcp
+```
+
+**Claude Code** without the plugin:
 
 ```bash
 claude mcp add beancount -e BEANCOUNT_FILE=/absolute/path/to/main.beancount -- uvx bean-mcp
