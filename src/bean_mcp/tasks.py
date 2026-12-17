@@ -331,7 +331,7 @@ class Accounts(Paged):
     accounts: list[Account]
 
 
-def _opens(snapshot: Snapshot) -> dict[str, data.Open]:
+def account_opens(snapshot: Snapshot) -> dict[str, data.Open]:
     return {e.account: e for e in snapshot.entries if isinstance(e, data.Open)}
 
 
@@ -362,7 +362,7 @@ def list_accounts(
     limit: int,
     cursor: str | None,
 ) -> Accounts:
-    opens, closes = _opens(snapshot), _closes(snapshot)
+    opens, closes = account_opens(snapshot), _closes(snapshot)
     accounts = []
     for name, entry in sorted(opens.items()):
         closed = closes.get(name)
@@ -411,15 +411,15 @@ class Money(BaseModel):
     currency: str
 
 
-def _money(amount: Any) -> Money | None:
+def to_money_or_none(amount: Any) -> Money | None:
     if amount is None or amount.number is None:
         return None
     return Money(number=str(amount.number), currency=amount.currency)
 
 
-def _amount(amount: Any) -> Money:
+def to_money(amount: Any) -> Money:
     """Units of a booked posting or position: beancount drops what it cannot book."""
-    units = _money(amount)
+    units = to_money_or_none(amount)
     if units is None:
         raise ValueError("A booked posting or position has no units.")
     return units
@@ -428,7 +428,7 @@ def _amount(amount: Any) -> Money:
 def _units(inventory: Inventory) -> list[Money]:
     """Units per currency: one line each, however many lots the account holds."""
     totals = inventory.reduce(convert.get_units)
-    return sorted((_amount(p.units) for p in totals), key=lambda m: m.currency)
+    return sorted((to_money(p.units) for p in totals), key=lambda m: m.currency)
 
 
 # -- beancount_search_transactions ------------------------------------------------
@@ -525,9 +525,9 @@ def _transaction(entry_id: str, entry: data.Transaction) -> Transaction:
         postings=[
             Posting(
                 account=p.account,
-                units=_amount(p.units),
-                cost=_money(p.cost),
-                price=_money(p.price),
+                units=to_money(p.units),
+                cost=to_money_or_none(p.cost),
+                price=to_money_or_none(p.price),
             )
             for p in entry.postings
         ],
@@ -537,7 +537,7 @@ def _transaction(entry_id: str, entry: data.Transaction) -> Transaction:
 def search_transactions(
     snapshot: Snapshot, where: TransactionFilter, limit: int, cursor: str | None
 ) -> Transactions:
-    opens = _opens(snapshot)
+    opens = account_opens(snapshot)
     if where.account and not any(in_subtree(n, where.account) for n in opens):
         raise unknown_account(opens, where.account, "account")
     found = [

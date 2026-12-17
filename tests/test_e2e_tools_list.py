@@ -15,8 +15,9 @@ from mcp import Client
 pytestmark = pytest.mark.anyio
 
 SNAPSHOT = Path(__file__).parent / "snapshots" / "tools_list.json"
-# The size on the wire (compact JSON). Clients without tool search load it all.
-MAX_TOOLS_LIST_CHARS = 30_000
+# The size on the wire (compact JSON), about 35,000 with ten tools. Clients
+# without tool search load it all in each conversation.
+MAX_TOOLS_LIST_CHARS = 40_000
 
 
 async def test_tools_list_matches_the_snapshot(client: Client) -> None:

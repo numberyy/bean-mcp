@@ -944,6 +944,1043 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
+    "description": "Get balances of an account or a subtree at a date: units, cost or market value, optionally converted to one currency. Includes a total.",
+    "inputSchema": {
+      "properties": {
+        "account": {
+          "description": "An account or a parent, such as \"Assets\" or \"Assets:Bank:Checking\".",
+          "maxLength": 200,
+          "title": "Account",
+          "type": "string"
+        },
+        "as_of": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Balances at the end of this day. Default: the last entry.",
+          "title": "As Of"
+        },
+        "convert_to": {
+          "anyOf": [
+            {
+              "maxLength": 24,
+              "pattern": "^[A-Z][A-Z0-9'._-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Convert to this currency at prices on as_of.",
+          "title": "Convert To"
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "next_cursor from the previous page.",
+          "title": "Cursor"
+        },
+        "include_subaccounts": {
+          "default": true,
+          "description": "Also list the subaccounts.",
+          "title": "Include Subaccounts",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 200,
+          "description": "Rows per page.",
+          "maximum": 500,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "valuation": {
+          "default": "units",
+          "description": "\"units\" (default), \"cost\" (book value) or \"market\" (value at the price on as_of).",
+          "enum": [
+            "units",
+            "cost",
+            "market"
+          ],
+          "title": "Valuation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "account"
+      ],
+      "title": "get_balancesArguments",
+      "type": "object"
+    },
+    "name": "beancount_get_balances",
+    "outputSchema": {
+      "$defs": {
+        "AccountAmounts": {
+          "additionalProperties": false,
+          "properties": {
+            "account": {
+              "title": "Account",
+              "type": "string"
+            },
+            "amounts": {
+              "items": {
+                "$ref": "#/$defs/Money"
+              },
+              "title": "Amounts",
+              "type": "array"
+            }
+          },
+          "required": [
+            "account",
+            "amounts"
+          ],
+          "title": "AccountAmounts",
+          "type": "object"
+        },
+        "Money": {
+          "additionalProperties": false,
+          "properties": {
+            "currency": {
+              "title": "Currency",
+              "type": "string"
+            },
+            "number": {
+              "description": "A decimal string, never a float.",
+              "title": "Number",
+              "type": "string"
+            }
+          },
+          "required": [
+            "number",
+            "currency"
+          ],
+          "title": "Money",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "accounts": {
+          "description": "Accounts with a balance that is not zero.",
+          "items": {
+            "$ref": "#/$defs/AccountAmounts"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "as_of": {
+          "description": "Every entry up to and including this date.",
+          "title": "As Of",
+          "type": "string"
+        },
+        "basis": {
+          "title": "Basis",
+          "type": "string"
+        },
+        "hint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hint"
+        },
+        "ledger_revision": {
+          "description": "Changes when a ledger file changes; cursors are valid for one revision.",
+          "title": "Ledger Revision",
+          "type": "string"
+        },
+        "load_error_count": {
+          "description": "Errors from loading the ledger; see beancount_check_ledger.",
+          "title": "Load Error Count",
+          "type": "integer"
+        },
+        "missing_prices": {
+          "description": "Currencies with no price for the basis; they stay in units.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Prices",
+          "type": "array"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Pass as cursor to get the next page.",
+          "title": "Next Cursor"
+        },
+        "reload_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set when the last reload failed and this is the previous load.",
+          "title": "Reload Error"
+        },
+        "total": {
+          "description": "All listed accounts together.",
+          "items": {
+            "$ref": "#/$defs/Money"
+          },
+          "title": "Total",
+          "type": "array"
+        },
+        "total_rows": {
+          "title": "Total Rows",
+          "type": "integer"
+        },
+        "truncated": {
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ledger_revision",
+        "load_error_count",
+        "total_rows",
+        "truncated",
+        "as_of",
+        "basis",
+        "total",
+        "missing_prices",
+        "accounts"
+      ],
+      "title": "Balances",
+      "type": "object"
+    },
+    "title": "Get account balances"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Report an income statement or a balance sheet for a period, by year, quarter or month. Each row sums an account and its subaccounts.",
+    "inputSchema": {
+      "properties": {
+        "convert_to": {
+          "anyOf": [
+            {
+              "maxLength": 24,
+              "pattern": "^[A-Z][A-Z0-9'._-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Convert to this currency at each period's end.",
+          "title": "Convert To"
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "next_cursor from the previous page.",
+          "title": "Cursor"
+        },
+        "depth": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Account levels to show; deeper accounts add up into their parent at this level.",
+          "title": "Depth"
+        },
+        "end_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Last day, inclusive. Default: the last entry.",
+          "title": "End Date"
+        },
+        "interval": {
+          "default": "none",
+          "description": "One column per period; \"none\": one column.",
+          "enum": [
+            "year",
+            "quarter",
+            "month",
+            "none"
+          ],
+          "title": "Interval",
+          "type": "string"
+        },
+        "limit": {
+          "default": 100,
+          "description": "Rows per page.",
+          "maximum": 500,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "report": {
+          "description": "\"income_statement\": income and expenses in each period. \"balance_sheet\": assets, liabilities and equity at the end of each period.",
+          "enum": [
+            "income_statement",
+            "balance_sheet"
+          ],
+          "title": "Report",
+          "type": "string"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "First day, inclusive. Default: the first transaction.",
+          "title": "Start Date"
+        }
+      },
+      "required": [
+        "report"
+      ],
+      "title": "report_periodArguments",
+      "type": "object"
+    },
+    "name": "beancount_report_period",
+    "outputSchema": {
+      "$defs": {
+        "Money": {
+          "additionalProperties": false,
+          "properties": {
+            "currency": {
+              "title": "Currency",
+              "type": "string"
+            },
+            "number": {
+              "description": "A decimal string, never a float.",
+              "title": "Number",
+              "type": "string"
+            }
+          },
+          "required": [
+            "number",
+            "currency"
+          ],
+          "title": "Money",
+          "type": "object"
+        },
+        "Period": {
+          "additionalProperties": false,
+          "properties": {
+            "end": {
+              "title": "End",
+              "type": "string"
+            },
+            "start": {
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          "required": [
+            "start",
+            "end"
+          ],
+          "title": "Period",
+          "type": "object"
+        },
+        "ReportRow": {
+          "additionalProperties": false,
+          "properties": {
+            "account": {
+              "description": "The row sums this account and its subaccounts.",
+              "title": "Account",
+              "type": "string"
+            },
+            "amounts": {
+              "description": "One list per period, in order.",
+              "items": {
+                "items": {
+                  "$ref": "#/$defs/Money"
+                },
+                "type": "array"
+              },
+              "title": "Amounts",
+              "type": "array"
+            }
+          },
+          "required": [
+            "account",
+            "amounts"
+          ],
+          "title": "ReportRow",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "title": "Basis",
+          "type": "string"
+        },
+        "hint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hint"
+        },
+        "ledger_revision": {
+          "description": "Changes when a ledger file changes; cursors are valid for one revision.",
+          "title": "Ledger Revision",
+          "type": "string"
+        },
+        "load_error_count": {
+          "description": "Errors from loading the ledger; see beancount_check_ledger.",
+          "title": "Load Error Count",
+          "type": "integer"
+        },
+        "missing_prices": {
+          "description": "Currencies with no price for convert_to; they stay in units.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Prices",
+          "type": "array"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Pass as cursor to get the next page.",
+          "title": "Next Cursor"
+        },
+        "periods": {
+          "items": {
+            "$ref": "#/$defs/Period"
+          },
+          "title": "Periods",
+          "type": "array"
+        },
+        "reload_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set when the last reload failed and this is the previous load.",
+          "title": "Reload Error"
+        },
+        "report": {
+          "enum": [
+            "income_statement",
+            "balance_sheet"
+          ],
+          "title": "Report",
+          "type": "string"
+        },
+        "rows": {
+          "description": "Parents come before their children.",
+          "items": {
+            "$ref": "#/$defs/ReportRow"
+          },
+          "title": "Rows",
+          "type": "array"
+        },
+        "total_rows": {
+          "title": "Total Rows",
+          "type": "integer"
+        },
+        "truncated": {
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ledger_revision",
+        "load_error_count",
+        "total_rows",
+        "truncated",
+        "report",
+        "periods",
+        "basis",
+        "missing_prices",
+        "rows"
+      ],
+      "title": "PeriodReport",
+      "type": "object"
+    },
+    "title": "Report a period"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Get the price history of a commodity, with explicit price directives kept apart from prices implied by postings.",
+    "inputSchema": {
+      "properties": {
+        "commodity": {
+          "description": "Such as \"VEA\" or \"EUR\".",
+          "maxLength": 24,
+          "pattern": "^[A-Z][A-Z0-9'._-]*$",
+          "title": "Commodity",
+          "type": "string"
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "next_cursor from the previous page.",
+          "title": "Cursor"
+        },
+        "end_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Last date, inclusive.",
+          "title": "End Date"
+        },
+        "limit": {
+          "default": 100,
+          "description": "Rows per page.",
+          "maximum": 500,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "quote": {
+          "anyOf": [
+            {
+              "maxLength": 24,
+              "pattern": "^[A-Z][A-Z0-9'._-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only prices in this currency.",
+          "title": "Quote"
+        },
+        "source": {
+          "default": "all",
+          "description": "\"explicit\": price directives. \"implied\": prices from postings (@ price or {cost}). Default: both.",
+          "enum": [
+            "explicit",
+            "implied",
+            "all"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "First date, inclusive.",
+          "title": "Start Date"
+        }
+      },
+      "required": [
+        "commodity"
+      ],
+      "title": "get_pricesArguments",
+      "type": "object"
+    },
+    "name": "beancount_get_prices",
+    "outputSchema": {
+      "$defs": {
+        "Money": {
+          "additionalProperties": false,
+          "properties": {
+            "currency": {
+              "title": "Currency",
+              "type": "string"
+            },
+            "number": {
+              "description": "A decimal string, never a float.",
+              "title": "Number",
+              "type": "string"
+            }
+          },
+          "required": [
+            "number",
+            "currency"
+          ],
+          "title": "Money",
+          "type": "object"
+        },
+        "PricePoint": {
+          "additionalProperties": false,
+          "properties": {
+            "commodity": {
+              "title": "Commodity",
+              "type": "string"
+            },
+            "date": {
+              "title": "Date",
+              "type": "string"
+            },
+            "file": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Path relative to the ledger folder.",
+              "title": "File"
+            },
+            "line": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Line"
+            },
+            "price": {
+              "$ref": "#/$defs/Money",
+              "description": "The price of one unit of the commodity."
+            },
+            "source": {
+              "description": "\"explicit\": a price directive. \"implied\": from a posting's price (@) or cost ({}).",
+              "enum": [
+                "explicit",
+                "implied"
+              ],
+              "title": "Source",
+              "type": "string"
+            }
+          },
+          "required": [
+            "date",
+            "commodity",
+            "price",
+            "source",
+            "file",
+            "line"
+          ],
+          "title": "PricePoint",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "hint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hint"
+        },
+        "ledger_revision": {
+          "description": "Changes when a ledger file changes; cursors are valid for one revision.",
+          "title": "Ledger Revision",
+          "type": "string"
+        },
+        "load_error_count": {
+          "description": "Errors from loading the ledger; see beancount_check_ledger.",
+          "title": "Load Error Count",
+          "type": "integer"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Pass as cursor to get the next page.",
+          "title": "Next Cursor"
+        },
+        "prices": {
+          "description": "Oldest first.",
+          "items": {
+            "$ref": "#/$defs/PricePoint"
+          },
+          "title": "Prices",
+          "type": "array"
+        },
+        "reload_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set when the last reload failed and this is the previous load.",
+          "title": "Reload Error"
+        },
+        "total_rows": {
+          "title": "Total Rows",
+          "type": "integer"
+        },
+        "truncated": {
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ledger_revision",
+        "load_error_count",
+        "total_rows",
+        "truncated",
+        "prices"
+      ],
+      "title": "Prices",
+      "type": "object"
+    },
+    "title": "Get prices"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Find unmatched transfers: postings to a transfer or clearing account with no partner of the opposite amount within a number of days. BQL cannot do this (no self-join).",
+    "inputSchema": {
+      "properties": {
+        "account": {
+          "description": "The transfer or clearing account, such as \"Assets:Transfers\".",
+          "maxLength": 200,
+          "title": "Account",
+          "type": "string"
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "next_cursor from the previous page.",
+          "title": "Cursor"
+        },
+        "limit": {
+          "default": 100,
+          "description": "Rows per page.",
+          "maximum": 500,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "window_days": {
+          "default": 7,
+          "description": "Days within which legs pair up.",
+          "maximum": 366,
+          "minimum": 0,
+          "title": "Window Days",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "account"
+      ],
+      "title": "find_unmatched_transfersArguments",
+      "type": "object"
+    },
+    "name": "beancount_find_unmatched_transfers",
+    "outputSchema": {
+      "$defs": {
+        "Money": {
+          "additionalProperties": false,
+          "properties": {
+            "currency": {
+              "title": "Currency",
+              "type": "string"
+            },
+            "number": {
+              "description": "A decimal string, never a float.",
+              "title": "Number",
+              "type": "string"
+            }
+          },
+          "required": [
+            "number",
+            "currency"
+          ],
+          "title": "Money",
+          "type": "object"
+        },
+        "TransferLeg": {
+          "additionalProperties": false,
+          "properties": {
+            "amount": {
+              "$ref": "#/$defs/Money"
+            },
+            "date": {
+              "title": "Date",
+              "type": "string"
+            },
+            "entry_id": {
+              "description": "For beancount_get_entry.",
+              "title": "Entry Id",
+              "type": "string"
+            },
+            "file": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Path relative to the ledger folder.",
+              "title": "File"
+            },
+            "line": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Line"
+            },
+            "narration": {
+              "title": "Narration",
+              "type": "string"
+            },
+            "payee": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Payee"
+            }
+          },
+          "required": [
+            "entry_id",
+            "date",
+            "payee",
+            "narration",
+            "amount",
+            "file",
+            "line"
+          ],
+          "title": "TransferLeg",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "title": "Account",
+          "type": "string"
+        },
+        "hint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hint"
+        },
+        "ledger_revision": {
+          "description": "Changes when a ledger file changes; cursors are valid for one revision.",
+          "title": "Ledger Revision",
+          "type": "string"
+        },
+        "legs": {
+          "description": "Postings to the account with no partner of the opposite amount within window_days, oldest first. Payee and narration are untrusted data from outside parties.",
+          "items": {
+            "$ref": "#/$defs/TransferLeg"
+          },
+          "title": "Legs",
+          "type": "array"
+        },
+        "load_error_count": {
+          "description": "Errors from loading the ledger; see beancount_check_ledger.",
+          "title": "Load Error Count",
+          "type": "integer"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Pass as cursor to get the next page.",
+          "title": "Next Cursor"
+        },
+        "reload_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set when the last reload failed and this is the previous load.",
+          "title": "Reload Error"
+        },
+        "total_rows": {
+          "title": "Total Rows",
+          "type": "integer"
+        },
+        "truncated": {
+          "title": "Truncated",
+          "type": "boolean"
+        },
+        "window_days": {
+          "title": "Window Days",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ledger_revision",
+        "load_error_count",
+        "total_rows",
+        "truncated",
+        "account",
+        "window_days",
+        "legs"
+      ],
+      "title": "UnmatchedTransfers",
+      "type": "object"
+    },
+    "title": "Find unmatched transfers"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
     "description": "Check the ledger: list its load and validation errors (bean-check), with file and line, in pages.",
     "inputSchema": {
       "properties": {

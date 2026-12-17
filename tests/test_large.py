@@ -36,6 +36,31 @@ CALLS: list[tuple[str, dict[str, Any]]] = [
     ("beancount_query", {"bql": "SELECT date, narration, position", "limit": 500}),
     ("beancount_search_transactions", {"narration": "e", "limit": 500}),
     ("beancount_search_transactions", {"payee": "no such payee"}),
+    (
+        "beancount_get_balances",
+        {"account": "Assets", "valuation": "market", "convert_to": "USD"},
+    ),
+    (
+        "beancount_report_period",
+        {
+            "report": "income_statement",
+            "start_date": "1970-01-01",
+            "interval": "year",
+            "depth": 1,
+        },
+    ),
+    (
+        "beancount_report_period",
+        {
+            "report": "balance_sheet",
+            "start_date": "1970-01-01",
+            "interval": "year",
+            "depth": 2,
+            "convert_to": "USD",
+        },
+    ),
+    ("beancount_get_prices", {"commodity": "VEA", "limit": 500}),
+    ("beancount_find_unmatched_transfers", {"account": "Assets:Transfers:Clearing"}),
 ]
 
 

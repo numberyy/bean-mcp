@@ -18,7 +18,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import Field
 
-from bean_mcp import tasks
+from bean_mcp import money, tasks
 from bean_mcp.ledger import Ledger, LedgerUnavailable, Snapshot
 from bean_mcp.serialize import escape_md, fenced, table
 from bean_mcp.settings import Settings, parse_args
@@ -34,6 +34,7 @@ INSTRUCTIONS = (
 )
 
 Text = Annotated[str | None, Field(max_length=200)]
+Currency = Annotated[str, Field(max_length=24, pattern=r"^[A-Z][A-Z0-9'._-]*$")]
 Limit = Annotated[int, Field(ge=1, le=tasks.MAX_ROWS, description="Rows per page.")]
 Cursor = Annotated[
     str | None,
@@ -278,6 +279,204 @@ class Tools:
             text += "\n\n" + table(["Account", "Before", "After"], rows)
         return _result(r, text + _footer(r))
 
+    def get_balances(
+        self,
+        account: Annotated[
+            str,
+            Field(
+                description='An account or a parent, such as "Assets" or '
+                '"Assets:Bank:Checking".',
+                max_length=200,
+            ),
+        ],
+        include_subaccounts: Annotated[
+            bool, Field(description="Also list the subaccounts.")
+        ] = True,
+        as_of: Annotated[
+            datetime.date | None,
+            Field(
+                description="Balances at the end of this day. Default: the last entry."
+            ),
+        ] = None,
+        valuation: Annotated[
+            money.Valuation,
+            Field(
+                description='"units" (default), "cost" (book value) or "market" '
+                "(value at the price on as_of)."
+            ),
+        ] = "units",
+        convert_to: Annotated[
+            Currency | None,
+            Field(description="Convert to this currency at prices on as_of."),
+        ] = None,
+        limit: Limit = 200,
+        cursor: Cursor = None,
+    ) -> Annotated[CallToolResult, money.Balances]:
+        """Get balances of an account or a subtree at a date: units, cost or market value, optionally converted to one currency. Includes a total."""  # noqa: E501 -- tool descriptions stay on one line
+        r = self.run(
+            money.get_balances,
+            account,
+            include_subaccounts,
+            as_of,
+            valuation,
+            convert_to,
+            limit,
+            cursor,
+        )
+        rows = [[a.account, _amounts(a.amounts)] for a in r.accounts]
+        rows.append(["Total", _amounts(r.total)])
+        text = f"Balances at the end of {r.as_of}; basis: {r.basis}.\n\n"
+        text += table(["Account", "Balance"], rows) + _missing(r.missing_prices)
+        return _paged(r, text)
+
+    def report_period(
+        self,
+        report: Annotated[
+            money.ReportKind,
+            Field(
+                description='"income_statement": income and expenses in each '
+                'period. "balance_sheet": assets, liabilities and equity at the '
+                "end of each period."
+            ),
+        ],
+        start_date: Annotated[
+            datetime.date | None,
+            Field(description="First day, inclusive. Default: the first transaction."),
+        ] = None,
+        end_date: Annotated[
+            datetime.date | None,
+            Field(description="Last day, inclusive. Default: the last entry."),
+        ] = None,
+        interval: Annotated[
+            money.Interval,
+            Field(description='One column per period; "none": one column.'),
+        ] = "none",
+        depth: Annotated[
+            int | None,
+            Field(
+                ge=1,
+                le=10,
+                description="Account levels to show; deeper accounts add up into "
+                "their parent at this level.",
+            ),
+        ] = None,
+        convert_to: Annotated[
+            Currency | None,
+            Field(description="Convert to this currency at each period's end."),
+        ] = None,
+        limit: Limit = 100,
+        cursor: Cursor = None,
+    ) -> Annotated[CallToolResult, money.PeriodReport]:
+        """Report an income statement or a balance sheet for a period, by year, quarter or month. Each row sums an account and its subaccounts."""  # noqa: E501 -- tool descriptions stay on one line
+        r = self.run(
+            money.report_period,
+            report,
+            start_date,
+            end_date,
+            interval,
+            depth,
+            convert_to,
+            limit,
+            cursor,
+        )
+        headers = ["Account"] + [f"{p.start} to {p.end}" for p in r.periods]
+        rows = [[row.account] + [_amounts(a) for a in row.amounts] for row in r.rows]
+        text = f"{r.report.replace('_', ' ').capitalize()}; basis: {r.basis}.\n\n"
+        text += table(headers, rows) + _missing(r.missing_prices)
+        return _paged(r, text)
+
+    def get_prices(
+        self,
+        commodity: Annotated[Currency, Field(description='Such as "VEA" or "EUR".')],
+        quote: Annotated[
+            Currency | None, Field(description="Only prices in this currency.")
+        ] = None,
+        start_date: Annotated[
+            datetime.date | None, Field(description="First date, inclusive.")
+        ] = None,
+        end_date: Annotated[
+            datetime.date | None, Field(description="Last date, inclusive.")
+        ] = None,
+        source: Annotated[
+            money.PriceSource,
+            Field(
+                description='"explicit": price directives. "implied": prices from '
+                "postings (@ price or {cost}). Default: both."
+            ),
+        ] = "all",
+        limit: Limit = 100,
+        cursor: Cursor = None,
+    ) -> Annotated[CallToolResult, money.Prices]:
+        """Get the price history of a commodity, with explicit price directives kept apart from prices implied by postings."""  # noqa: E501 -- tool descriptions stay on one line
+        r = self.run(
+            money.get_prices,
+            commodity,
+            quote,
+            start_date,
+            end_date,
+            source,
+            limit,
+            cursor,
+        )
+        rows = [
+            [p.date, p.commodity, p.price.model_dump(), p.source, f"{p.file}:{p.line}"]
+            for p in r.prices
+        ]
+        return _paged(r, table(["Date", "Commodity", "Price", "Source", "File"], rows))
+
+    def find_unmatched_transfers(
+        self,
+        account: Annotated[
+            str,
+            Field(
+                description="The transfer or clearing account, such as "
+                '"Assets:Transfers".',
+                max_length=200,
+            ),
+        ],
+        window_days: Annotated[
+            int,
+            Field(ge=0, le=366, description="Days within which legs pair up."),
+        ] = 7,
+        limit: Limit = 100,
+        cursor: Cursor = None,
+    ) -> Annotated[CallToolResult, money.UnmatchedTransfers]:
+        """Find unmatched transfers: postings to a transfer or clearing account with no partner of the opposite amount within a number of days. BQL cannot do this (no self-join)."""  # noqa: E501 -- tool descriptions stay on one line
+        r = self.run(
+            money.find_unmatched_transfers, account, window_days, limit, cursor
+        )
+        if not r.total_rows:
+            text = f"Every posting to {escape_md(r.account)} has a partner within "
+            text += f"{r.window_days} days."
+            return _result(r, text + _footer(r))
+        rows = [
+            [
+                g.date,
+                g.payee,
+                g.narration,
+                g.amount.model_dump(),
+                f"{g.file}:{g.line}",
+                g.entry_id,
+            ]
+            for g in r.legs
+        ]
+        headers = ["Date", "Payee", "Narration", "Amount", "File", "Entry id"]
+        return _paged(r, table(headers, rows))
+
+
+def _amounts(amounts: list[tasks.Money]) -> list[dict[str, str]]:
+    return [a.model_dump() for a in amounts]
+
+
+def _missing(currencies: list[str]) -> str:
+    if not currencies:
+        return ""
+    return (
+        "\n\nNo price for: "
+        + ", ".join(escape_md(c) for c in currencies)
+        + "; these amounts stay in their own currency."
+    )
+
 
 def make_ledger(settings: Settings) -> Ledger:
     """The ledger from settings; a bad path is reported by every tool call."""
@@ -305,6 +504,14 @@ def build_server(settings: Settings, ledger: Ledger) -> MCPServer:
             "Search transactions",
         ),
         (tools.get_entry, "beancount_get_entry", "Get one entry"),
+        (tools.get_balances, "beancount_get_balances", "Get account balances"),
+        (tools.report_period, "beancount_report_period", "Report a period"),
+        (tools.get_prices, "beancount_get_prices", "Get prices"),
+        (
+            tools.find_unmatched_transfers,
+            "beancount_find_unmatched_transfers",
+            "Find unmatched transfers",
+        ),
         (tools.check_ledger, "beancount_check_ledger", "Check the ledger for errors"),
     ]
     if settings.bql:
