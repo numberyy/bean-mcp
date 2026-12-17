@@ -286,6 +286,10 @@ async def test_free_text_is_masked_everywhere(tmp_path: Path, bql: str) -> None:
     async with serve({"BEANCOUNT_FILE": str(ledger)}) as client:
         result = await client.call_tool("beancount_query", {"bql": bql, "limit": 500})
         everything = (text_of(result) + json.dumps(result.structured_content)).lower()
+        if result.structured_content:  # a refusal has no structured half
+            # The revision is a random hex digest; it can hold these digits.
+            revision = result.structured_content["ledger_revision"]
+            everything = everything.replace(revision, "")
         for secret in ("4000", "1234", "3704", "123456789011"):
             assert secret not in everything, (bql, secret)
 
