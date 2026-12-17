@@ -4,8 +4,9 @@ from pathlib import Path
 from fixtures import build
 
 
-def test_small_fixture_passes_bean_check_and_is_stable(tmp_path: Path) -> None:
-    first = build.build("small", tmp_path / "a")
-    build.check(first)
-    second = build.build("small", tmp_path / "b")
-    assert first.read_bytes() == second.read_bytes()
+def test_small_fixture_passes_bean_check_and_is_stable(
+    small_ledger: Path, tmp_path: Path
+) -> None:
+    build.check(small_ledger)
+    again = build.build("small", tmp_path)
+    assert small_ledger.read_bytes() == again.read_bytes()
