@@ -75,6 +75,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
+      - name: Validate the Claude Code plugin and its marketplace
+        run: |
+          npx -y @anthropic-ai/claude-code@2.1.351 plugin validate . --strict
+          npx -y @anthropic-ai/claude-code@2.1.351 plugin validate plugin --strict
       - run: uv build
       # Start the built wheel with no settings and list its tools in both protocol eras.
       - run: |

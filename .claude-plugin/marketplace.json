@@ -1,0 +1,16 @@
+{
+  "name": "bean-mcp",
+  "owner": {
+    "name": "numberyy"
+  },
+  "metadata": {
+    "description": "The bean-mcp plugin: a read-only MCP server for Beancount ledgers."
+  },
+  "plugins": [
+    {
+      "name": "bean-mcp",
+      "source": "./plugin",
+      "description": "Read-only tools for a Beancount ledger: balances, reports, search, prices and BQL."
+    }
+  ]
+}

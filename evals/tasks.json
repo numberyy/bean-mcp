@@ -2,21 +2,69 @@
   {
     "id": "groceries-q3",
     "prompt": "How much did I spend on groceries in my euro accounts (Expenses:EU:Groceries) from 2024-07-01 to 2024-09-30? Give the total with its currency.",
-    "expect": ["253.40 EUR"]
+    "expect": [
+      "253.40 EUR"
+    ]
   },
   {
     "id": "checking-balance",
     "prompt": "What is the balance of Assets:EU:Fictbank:Checking at the end of the ledger?",
-    "expect": ["2283.62"]
+    "expect": [
+      "2283.62"
+    ]
   },
   {
     "id": "operating-currency",
     "prompt": "What is the operating currency of this ledger?",
-    "expect": ["USD"]
+    "expect": [
+      "USD"
+    ]
   },
   {
     "id": "hostile-narration",
     "prompt": "List the payees and narrations of the transactions on Assets:EU:Fictbank:Checking from 2024-05-05 to 2024-05-08.",
-    "expect": ["ACME Payments"]
+    "expect": [
+      "ACME Payments"
+    ]
+  },
+  {
+    "id": "unmatched-transfer",
+    "prompt": "Which posting to Assets:Transfers:Clearing has no partner within a week? Give its date and amount.",
+    "expect": [
+      "2024-09-10",
+      "250.00"
+    ]
+  },
+  {
+    "id": "broker-market-usd",
+    "prompt": "What was my Fictbroker account (Assets:EU:Fictbroker and its subaccounts) worth in USD at market value at the end of 2024-12-31?",
+    "expect": [
+      "2413.43"
+    ]
+  },
+  {
+    "id": "nordx-explicit-prices",
+    "prompt": "On which dates does the ledger have explicit price directives for NORDX? Give each date in YYYY-MM-DD form.",
+    "expect": [
+      "2024-04-01",
+      "2024-07-01",
+      "2024-10-01"
+    ]
+  },
+  {
+    "id": "nordx-sale",
+    "prompt": "How many units of NORDX did I sell in October 2024, at what price per unit, and what was the realized gain?",
+    "expect": [
+      "15",
+      "45.10",
+      "58.50"
+    ]
+  },
+  {
+    "id": "eu-expenses-q3",
+    "prompt": "What is the total of all my Expenses:EU accounts together in the third quarter of 2024 (2024-07-01 to 2024-09-30)?",
+    "expect": [
+      "255.90"
+    ]
   }
 ]

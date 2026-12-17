@@ -1,22 +1,165 @@
-> **Pre-release, not announced.** Nothing here is ready to use. The server has no tools yet.
+> **Alpha, not announced.** Tool names, argument names and output schemas can
+> still change before 0.1.0.
+
+<!-- mcp-name: io.github.numberyy/bean-mcp -->
 
 # bean-mcp
 
-An [MCP](https://modelcontextprotocol.io) server for [Beancount](https://github.com/beancount/beancount) ledgers. It runs on your machine and reads your ledger file. Writes come later, off by default.
+An [MCP](https://modelcontextprotocol.io) server for
+[Beancount](https://github.com/beancount/beancount) ledgers. It runs on your
+machine, reads one ledger, and gives an AI client read-only tools: balances,
+reports, transaction search, prices, transfer checks and fenced BQL queries.
+It has no write tools.
 
-## Status
+## Try it in one minute
 
-Phase 0: the project is set up. The server starts and lists its tools, but the list is empty.
+Needs [uv](https://docs.astral.sh/uv/). Make a demo ledger with Beancount's
+example generator, then add the server to Claude Code:
 
-Planned:
+```bash
+uvx --from beancount bean-example > example.beancount
+claude mcp add beancount -e BEANCOUNT_FILE="$PWD/example.beancount" -- uvx bean-mcp
+```
 
-- **v0.1**: read-only over stdio. A small set of task tools and one fenced BQL query tool.
-- **v0.2**: append-only writes, off by default, with a preview and a confirm step.
-- **v0.3**: a remote mode over HTTP, always with auth.
+Start `claude` and ask, for example: "What did I spend on restaurants each
+quarter last year?"
+
+To check your own ledger before you use it:
+
+```bash
+uvx bean-mcp --check --ledger /absolute/path/to/main.beancount
+```
+
+It prints the settings it found and the ledger's errors, and exits with 1 if
+the ledger does not load cleanly.
+
+## Add it to a client
+
+Every client starts the same command, `uvx bean-mcp`, with `BEANCOUNT_FILE`
+set to the absolute path of your main ledger file.
+
+**Claude Code plugin** (Claude Code 2.1.275 or later). The plugin asks for
+the ledger file, starts the server, and adds a skill that picks the right
+tool:
+
+```
+/plugin install bean-mcp --marketplace numberyy/bean-mcp
+```
+
+**Claude Code** without the plugin:
+
+```bash
+claude mcp add beancount -e BEANCOUNT_FILE=/absolute/path/to/main.beancount -- uvx bean-mcp
+```
+
+**Codex CLI**
+
+```bash
+codex mcp add beancount --env BEANCOUNT_FILE=/absolute/path/to/main.beancount -- uvx bean-mcp
+```
+
+**Claude Desktop** (`claude_desktop_config.json`). Desktop apps do not get
+your shell's PATH, so give the full path of `uvx` (`which uvx` prints it):
+
+```json
+{
+  "mcpServers": {
+    "beancount": {
+      "command": "/full/path/to/uvx",
+      "args": ["bean-mcp"],
+      "env": { "BEANCOUNT_FILE": "/absolute/path/to/main.beancount" }
+    }
+  }
+}
+```
+
+**VS Code** (`.vscode/mcp.json`):
+
+```json
+{
+  "servers": {
+    "beancount": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["bean-mcp"],
+      "env": { "BEANCOUNT_FILE": "/absolute/path/to/main.beancount" }
+    }
+  }
+}
+```
+
+## Tools
+
+All tools are read-only. Amounts are decimal strings with a currency, never
+floats. Dates are inclusive. Each result has a structured half and a complete
+markdown copy, because some clients show the model only one of them.
+
+<!-- tools:start -->
+| Tool | What it does |
+|---|---|
+| `beancount_describe_ledger` | Describe the ledger: title, date span, operating currencies, entry counts, load errors and revision. With section "bql", also the BQL tables and columns for beancount_query. |
+| `beancount_list_accounts` | List accounts: the account tree with open and close dates and allowed currencies. Filter by prefix (subtree) and date. |
+| `beancount_search_transactions` | Search transactions by account, payee, narration, date range, amount, tag, link or flag. Returns each match with its postings, file, line and entry_id (for beancount_get_entry), oldest first. |
+| `beancount_get_entry` | Get one entry by entry_id: its full Beancount text, file and line, and for a transaction the balance of each of its accounts just before and after it. |
+| `beancount_get_balances` | Get balances of an account or a subtree at a date: units, cost or market value, optionally converted to one currency. Includes a total. |
+| `beancount_report_period` | Report totals for a period: an income statement (income and spending per account) or a balance sheet, by year, quarter or month. Each row sums an account and its subaccounts. |
+| `beancount_get_prices` | Get the price history of a commodity, with explicit price directives kept apart from prices implied by postings. |
+| `beancount_find_unmatched_transfers` | Find unmatched transfers: postings to a transfer or clearing account with no partner of the opposite amount within a number of days. BQL cannot do this (no self-join). |
+| `beancount_check_ledger` | Check the ledger: list its load and validation errors (bean-check), with file and line, in pages. |
+| `beancount_query` | Run one read-only BQL query (SELECT, JOURNAL or BALANCES) on the ledger and return its rows. Use the task tools first. Before writing BQL, call beancount_describe_ledger with section "bql": it returns the BQL guide (also the resource beancount://bql-guide) and every table's columns. |
+<!-- tools:end -->
+
+Resources, for clients that attach context: `beancount://accounts` (the open
+accounts) and `beancount://bql-guide` (how to write queries).
+
+## Settings
+
+Each setting has a flag and an environment variable. The flag wins.
+
+| Setting | Flag | Environment variable | Default | Since |
+|---|---|---|---|---|
+| Ledger file (absolute path) | `--ledger PATH` | `BEANCOUNT_FILE` | none | 0.1.0 |
+| BQL tool `beancount_query` | `--no-bql` | `BEAN_MCP_BQL=0` | on | 0.1.0 |
+| Mask account and card numbers | `--no-mask` | `BEAN_MCP_MASK=0` | on | 0.1.0 |
+| Time limit of one BQL query, seconds | `--query-timeout` | `BEAN_MCP_QUERY_TIMEOUT` | 30 | 0.1.0 |
+| Memory of one BQL query, MB (Linux) | `--query-memory-mb` | `BEAN_MCP_QUERY_MEMORY_MB` | 1024 | 0.1.0 |
+| Check the ledger and exit | `--check` | | | 0.1.0 |
+
+## Privacy
+
+- The server reads the ledger file and the files it includes. It refuses to
+  serve a ledger that includes a file outside the ledger's folder. It opens no
+  network connection itself; plugins named in your ledger run as code when
+  Beancount loads it.
+- Everything a tool returns goes to your AI client and to the model provider
+  that the client uses.
+- IBANs and long card or account numbers in free text (payee, narration,
+  notes, metadata values) show only their last four characters. This is best
+  effort, by pattern. Account names, commodities, tags and links are never
+  changed, so do not put account numbers in them. File paths are relative to
+  the ledger folder.
+- Payee and narration text can come from outside parties, such as a bank
+  import. The tools mark it as untrusted data and escape it in the markdown.
+
+Details: [SECURITY.md](SECURITY.md).
+
+## Troubleshooting
+
+- **The client cannot start the server** (`spawn uvx ENOENT`): give the full
+  path of `uvx` as the command.
+- **The first start times out**: the first `uvx` run downloads and builds the
+  package. Start it once in a terminal (`uvx bean-mcp --check --ledger ...`),
+  or raise the client's start timeout (Claude Code: `MCP_TIMEOUT`, in
+  milliseconds).
+- **"No ledger is set"**: set `BEANCOUNT_FILE` to an absolute path.
+- **A large ledger is slow on the first call**: the first call waits for the
+  load (about 15 seconds at 100,000 entries). Later calls use the loaded
+  ledger until a file changes.
 
 ## Development
 
-Needs [uv](https://docs.astral.sh/uv/). Supported Python versions: 3.11, 3.12 and 3.13.
+Needs [uv](https://docs.astral.sh/uv/). Supported Python versions: 3.11, 3.12
+and 3.13, on Linux and macOS (Windows through WSL).
 
 ```bash
 uv sync
@@ -25,9 +168,15 @@ uv run python tests/fixtures/build.py               # small fixture ledger, abou
 uv run python tests/fixtures/build.py --size large  # large fixture ledger, about 111k entries
 ```
 
-The fixture ledgers come from Beancount's `bean-example` and from `tests/fixtures/invented.beancount`. All data in them is invented.
+The fixture ledgers come from Beancount's `bean-example` and from
+`tests/fixtures/invented.beancount`. All data in them is invented.
 
-Install the git hooks with `uv run pre-commit install`. The hooks need [gitleaks](https://github.com/gitleaks/gitleaks) on your PATH.
+After a reviewed change to the tools, update `tests/snapshots/tools_list.json`
+and the tool table above with
+`UPDATE_SNAPSHOT=1 uv run pytest tests/test_e2e_tools_list.py`.
+
+Install the git hooks with `uv run pre-commit install`. The hooks need
+[gitleaks](https://github.com/gitleaks/gitleaks) on your PATH.
 
 ## Licence
 
