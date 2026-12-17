@@ -3,9 +3,10 @@
 All notable changes to bean-mcp. Versions follow semantic versioning; tool
 names, argument names and output schemas are public API.
 
-## Unreleased (0.1.0)
+## 0.1.0a1 (2026-12-17)
 
-Read-only over stdio.
+First alpha. Read-only over stdio. Tool names, argument names and output
+schemas can still change before 0.1.0.
 
 - Tools: `beancount_describe_ledger`, `beancount_list_accounts`,
   `beancount_search_transactions`, `beancount_get_entry`,

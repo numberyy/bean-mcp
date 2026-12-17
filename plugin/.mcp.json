@@ -2,7 +2,7 @@
   "mcpServers": {
     "beancount": {
       "command": "uvx",
-      "args": ["bean-mcp==0.1.0.dev0"],
+      "args": ["bean-mcp==0.1.0a1"],
       "env": { "BEANCOUNT_FILE": "${user_config.ledger}" }
     }
   }
