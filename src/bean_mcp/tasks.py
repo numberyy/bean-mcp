@@ -15,6 +15,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from importlib import resources
 from typing import Annotated, Any, Literal, TypeVar
 
 import beanquery
@@ -29,6 +30,7 @@ from bean_mcp.serialize import MAX_PAGE_CHARS, escape_md, fit
 from bean_mcp.settings import Settings
 
 MAX_ROWS = 500
+BQL_GUIDE = (resources.files("bean_mcp") / "bql_guide.md").read_text()
 
 
 class TaskError(Exception):
@@ -173,6 +175,9 @@ class Description(Result):
     entry_counts: dict[str, int] = Field(description="Number of entries by type.")
     open_account_count: int
     bql_enabled: bool = Field(description="Whether beancount_query is available.")
+    bql_guide: str | None = Field(
+        default=None, description='Only when section is "bql": how to write BQL.'
+    )
     bql_tables: list[BqlTable] | None = Field(
         default=None,
         description='Only when section is "bql". Query a table with '
@@ -211,6 +216,7 @@ def describe(
         entry_counts=dict(Counter(type(e).__name__ for e in entries).most_common()),
         open_account_count=len(opened - closed),
         bql_enabled=settings.bql,
+        bql_guide=BQL_GUIDE if section == "bql" else None,
         bql_tables=tables,
     )
 
@@ -400,6 +406,24 @@ def list_accounts(
         "use a longer prefix",
     )
     return Accounts(**envelope(snapshot), **paging, accounts=page)
+
+
+def accounts_text(snapshot: Snapshot) -> str:
+    """The open accounts, one per line, for the beancount://accounts resource."""
+    r = list_accounts(snapshot, None, False, None, MAX_ROWS, None)
+    lines = [
+        "  ".join(
+            part
+            for part in (a.account, " ".join(a.currencies), f"opened {a.open_date}")
+            if part
+        )
+        for a in r.accounts
+    ]
+    if r.truncated:
+        lines.append(
+            f"... {r.total_rows - len(r.accounts)} more; call beancount_list_accounts."
+        )
+    return "\n".join(lines) + "\n"
 
 
 # -- shared money models ----------------------------------------------------------

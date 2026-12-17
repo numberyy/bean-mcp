@@ -56,6 +56,19 @@
           "title": "Bql Enabled",
           "type": "boolean"
         },
+        "bql_guide": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only when section is \"bql\": how to write BQL.",
+          "title": "Bql Guide"
+        },
         "bql_tables": {
           "anyOf": [
             {
@@ -1189,7 +1202,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Report an income statement or a balance sheet for a period, by year, quarter or month. Each row sums an account and its subaccounts.",
+    "description": "Report totals for a period: an income statement (income and spending per account) or a balance sheet, by year, quarter or month. Each row sums an account and its subaccounts.",
     "inputSchema": {
       "properties": {
         "convert_to": {
@@ -2139,7 +2152,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Run one read-only BQL query (SELECT, JOURNAL or BALANCES) on the ledger and return its rows. Beancount Query Language: https://beancount.github.io/docs/beancount_query_language.html. Use the task tools first; call beancount_describe_ledger with section \"bql\" for the tables and columns.",
+    "description": "Run one read-only BQL query (SELECT, JOURNAL or BALANCES) on the ledger and return its rows. Use the task tools first. Before writing BQL, call beancount_describe_ledger with section \"bql\": it returns the BQL guide (also the resource beancount://bql-guide) and every table's columns.",
     "inputSchema": {
       "properties": {
         "bql": {

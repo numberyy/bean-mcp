@@ -14,7 +14,7 @@ from importlib.metadata import version
 from typing import Annotated, Literal, TypeVar
 
 from mcp.server import MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ResourceError, ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import Field
 
@@ -118,6 +118,8 @@ class Tools:
         ]
         rows += [[f"{kind} entries", n] for kind, n in d.entry_counts.items()]
         text = table(["Item", "Value"], rows)
+        if d.bql_guide:
+            text += "\n\n" + d.bql_guide
         if d.bql_tables:
             text += "\n\nBQL tables:\n\n" + table(
                 ["Table", "Columns"],
@@ -137,7 +139,7 @@ class Tools:
         limit: Limit = 50,
         cursor: Cursor = None,
     ) -> Annotated[CallToolResult, tasks.QueryRows]:
-        """Run one read-only BQL query (SELECT, JOURNAL or BALANCES) on the ledger and return its rows. Beancount Query Language: https://beancount.github.io/docs/beancount_query_language.html. Use the task tools first; call beancount_describe_ledger with section "bql" for the tables and columns."""  # noqa: E501 -- tool descriptions stay on one line
+        """Run one read-only BQL query (SELECT, JOURNAL or BALANCES) on the ledger and return its rows. Use the task tools first. Before writing BQL, call beancount_describe_ledger with section "bql": it returns the BQL guide (also the resource beancount://bql-guide) and every table's columns."""  # noqa: E501 -- tool descriptions stay on one line
         q = self.run(tasks.query, self.settings, bql, limit, cursor)
         return _paged(q, table([c.name for c in q.columns], q.rows))
 
@@ -367,7 +369,7 @@ class Tools:
         limit: Limit = 100,
         cursor: Cursor = None,
     ) -> Annotated[CallToolResult, money.PeriodReport]:
-        """Report an income statement or a balance sheet for a period, by year, quarter or month. Each row sums an account and its subaccounts."""  # noqa: E501 -- tool descriptions stay on one line
+        """Report totals for a period: an income statement (income and spending per account) or a balance sheet, by year, quarter or month. Each row sums an account and its subaccounts."""  # noqa: E501 -- tool descriptions stay on one line
         r = self.run(
             money.report_period,
             report,
@@ -518,6 +520,32 @@ def build_server(settings: Settings, ledger: Ledger) -> MCPServer:
         registered.append((tools.query, "beancount_query", "Run a BQL query"))
     for function, name, title in registered:
         server.add_tool(function, name=name, title=title, annotations=READ_ONLY)
+
+    # Resources copy tool data for clients that attach context; no task
+    # depends on them, because many clients show no resources.
+    @server.resource(
+        "beancount://accounts",
+        name="accounts",
+        title="Open accounts",
+        description="The open accounts, one per line, with currencies.",
+        mime_type="text/plain",
+    )
+    def accounts() -> str:
+        try:
+            return tasks.accounts_text(ledger.get())
+        except LedgerUnavailable as exc:
+            raise ResourceError(str(exc)) from None
+
+    @server.resource(
+        "beancount://bql-guide",
+        name="bql-guide",
+        title="BQL guide",
+        description="How to write queries for beancount_query.",
+        mime_type="text/markdown",
+    )
+    def bql_guide() -> str:
+        return tasks.BQL_GUIDE
+
     return server
 
 
