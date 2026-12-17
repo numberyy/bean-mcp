@@ -1,6 +1,8 @@
 > **Pre-release, not announced.** The PyPI package `bean-mcp` is a placeholder
 > without tools until the next pre-release. Until then, replace `uvx bean-mcp`
 > below with `uvx --from git+https://github.com/numberyy/bean-mcp bean-mcp`.
+> The Claude Code plugin starts the PyPI package, so it works only after that
+> release.
 
 <!-- mcp-name: io.github.numberyy/bean-mcp -->
 
