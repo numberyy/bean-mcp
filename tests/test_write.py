@@ -410,8 +410,9 @@ def test_the_digest_stops_a_changed_text_or_ledger_but_not_a_touch(
     other = preview.text.replace("12.34", "12.35")
     with pytest.raises(WriteRefused, match="digest does not match"):
         writer.add(other, digest)
-    with pytest.raises(WriteRefused, match="digest does not match"):
-        writer.add(preview.text, "0" * 64)
+    for forged in ["0" * 64, "é" * 64, ""]:
+        with pytest.raises(WriteRefused, match="digest does not match"):
+            writer.add(preview.text, forged)
     with pytest.raises(WriteRefused, match="digest does not match"):
         Writer(writer._ledger, target).add(preview.text, digest)  # a restart
     main = target.parent / "main.beancount"
@@ -585,17 +586,20 @@ def test_a_failed_reload_does_not_put_back_over_a_new_change(
     assert target.read_text().endswith("; saved during the reload\n")
 
 
-@pytest.mark.skipif(not hasattr(os, "setxattr"), reason="no xattr calls on macOS")
 def test_the_mode_and_extended_attributes_are_kept(tmp_path: Path) -> None:
     target, writer = make(tmp_path)
     target.chmod(0o640)
-    os.setxattr(target, "user.origin", b"invented")
-    before = {n: os.getxattr(target, n) for n in os.listxattr(target)}
+    xattrs = hasattr(os, "setxattr")  # Python has no xattr calls on macOS
+    before = {}
+    if xattrs:
+        os.setxattr(target, "user.origin", b"invented")
+        before = {n: os.getxattr(target, n) for n in os.listxattr(target)}
     preview = writer.preview(entries(lunch()))
     writer.add(preview.text, preview.digest or "")
     assert preview.text in target.read_text()
     assert target.stat().st_mode & 0o777 == 0o640
-    assert {n: os.getxattr(target, n) for n in os.listxattr(target)} == before
+    if xattrs:
+        assert {n: os.getxattr(target, n) for n in os.listxattr(target)} == before
 
 
 def test_crlf_line_endings_are_kept(tmp_path: Path) -> None:

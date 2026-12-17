@@ -299,7 +299,8 @@ class Writer:
         if hashes != snapshot.file_hashes:
             self._ledger.reload()  # the served load is older than the files
             raise WriteRefused(_CHANGED)
-        if not hmac.compare_digest(digest, self._digest(text, target, hashes)):
+        expected = self._digest(text, target, hashes)
+        if not hmac.compare_digest(digest.encode(), expected.encode()):
             raise WriteRefused(
                 "The digest does not match this text and these ledger files; "
                 "preview the entries again and use the new text and digest."

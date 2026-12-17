@@ -96,7 +96,11 @@ class RawLoad:
 
 @dataclass(frozen=True)
 class Snapshot:
-    """The served view of one load. sources holds absolute paths: never output it."""
+    """The served view of one load.
+
+    sources, error_records and file_hashes hold absolute paths and unmasked
+    text: never output them.
+    """
 
     entries: list[data.Directive]
     errors: list[Any]
