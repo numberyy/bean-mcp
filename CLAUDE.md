@@ -4,6 +4,10 @@ A public MCP server for Beancount ledgers. The repository is public:
 
 - Test data is invented or comes from `bean-example`. Never add a real ledger, a real name, a real account number or a private host name.
 - Keep ledger logic in a core with no MCP types; the MCP adapter stays thin.
+- Test end to end first: `tests/harness.py` starts the real server over stdio on the fixture ledger. Add a unit test only where that path cannot reach.
+- Work on a branch and open a pull request. An agent never merges it; the maintainer merges after CI passes.
+
+`AGENTS.md` is a symlink to this file, so every agent gets the same text. Edit `CLAUDE.md` only.
 
 ## Quality gates
 

@@ -8,12 +8,12 @@ Do not open a public issue. Use GitHub's private vulnerability reporting: on thi
 
 The project is pre-release. Only the latest commit on `main` gets fixes.
 
-## Threat model (design rules for v0.1 and later)
+## Threat model (summary)
 
-The server has no tools yet. The rules below are the design that the tools must follow.
-
-- **Ledger text is untrusted.** A bank import copies payee and narration text that other people wrote. The server will return such text as data only, in its own fields.
-- **The ledger owner is trusted.** Beancount runs the plugins that the ledger names when it loads the ledger. The server will run them too. Do not point the server at a ledger that you do not trust.
-- **Read-only by default.** The server will register no write tools unless you turn writes on.
-- **No network out.** The server will make no network calls and send no telemetry.
-- **Fixed ledger path.** The ledger path will come from configuration. No tool will take a file path.
+- **Ledger text is untrusted.** A bank import copies payee and narration text that other people wrote. The server returns such text as data, and escapes markdown in the text half of each result, so the text cannot show as a link or an image.
+- **Account numbers in free text are masked.** Each load is turned into a served view. In free text (payee, narration, notes, events, cost labels and metadata values), IBANs and long card or account numbers show only their last four characters. File paths are relative to the ledger folder. BQL queries, error messages and column names see only this view. Masking is best effort: it finds numbers by pattern. It never changes identifiers (account names, commodity codes, tags, links and metadata keys), so do not put account numbers in them. `--no-mask` turns masking off; paths stay relative.
+- **The ledger owner is trusted.** Beancount runs the plugins that the ledger names when it loads the ledger. The server runs them too. Do not point the server at a ledger that you do not trust.
+- **Read-only.** The server has no write tools.
+- **Fixed ledger path.** The ledger path comes from configuration. No tool takes a file path. The server refuses a ledger whose entries come from a file outside the folder of the main ledger file, also through an encrypted include. Beancount reads included files before this check, so the check stops the data from being served, not from being read.
+- **BQL is fenced.** The query tool accepts one SELECT, JOURNAL or BALANCES statement, on a new connection for each call. Each query runs in a child process with a time limit and, on Linux, a memory limit. At most two query processes run at the same time.
+- **No network out.** The server makes no network calls and sends no telemetry.
