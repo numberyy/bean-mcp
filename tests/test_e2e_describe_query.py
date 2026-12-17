@@ -19,16 +19,6 @@ GROCERIES_Q3 = (
 )
 
 
-async def test_tools_are_listed_read_only(client: Client) -> None:
-    tools = {t.name: t for t in (await client.list_tools()).tools}
-    assert set(tools) == {"beancount_describe_ledger", "beancount_query"}
-    for tool in tools.values():
-        assert tool.annotations is not None
-        assert tool.annotations.read_only_hint is True
-        assert tool.annotations.open_world_hint is False
-        assert tool.output_schema is not None
-
-
 async def test_describe_overview(client: Client) -> None:
     d = await call(client, "beancount_describe_ledger")
     assert d["operating_currencies"] == ["USD"]
@@ -92,7 +82,7 @@ async def test_cursor_from_another_query_is_refused(client: Client) -> None:
     error = await call_error(
         client, "beancount_query", bql="SELECT account", cursor=first["next_cursor"]
     )
-    assert "different query" in error
+    assert "other arguments" in error
     assert "not valid" in await call_error(
         client, "beancount_query", bql="SELECT 1", cursor="x"
     )

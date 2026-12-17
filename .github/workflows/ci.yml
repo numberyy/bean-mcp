@@ -59,8 +59,13 @@ jobs:
         with:
           path: tests/fixtures/out/large
           key: fixture-large-${{ hashFiles('tests/fixtures/build.py', 'tests/fixtures/invented.beancount', 'uv.lock') }}
+      - run: uv sync --locked
       - if: steps.cache.outputs.cache-hit != 'true'
-        run: uv sync --locked && uv run python tests/fixtures/build.py --size large
+        run: uv run python tests/fixtures/build.py --size large
+      - name: Each tool on the large fixture, within the time and size limits
+        run: uv run pytest -s tests/test_large.py
+        env:
+          BEAN_MCP_LARGE_LEDGER: ${{ github.workspace }}/tests/fixtures/out/large/main.beancount
 
   inspector:
     runs-on: ubuntu-latest
