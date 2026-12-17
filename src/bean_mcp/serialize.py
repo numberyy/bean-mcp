@@ -8,6 +8,7 @@ when it goes into the markdown half of a result.
 """
 
 import datetime
+import json
 import re
 from collections.abc import Iterable, Sequence
 from decimal import Decimal
@@ -18,6 +19,9 @@ from beancount.core.inventory import Inventory
 from beancount.core.position import Cost, Position
 
 _MARKDOWN = re.compile(r"([\\`*_{}\[\]()#+!<>|~])")
+# A page stops early when its items pass this size, so one result (both
+# halves) stays readable and far below the clients' limits.
+MAX_PAGE_CHARS = 20_000
 
 
 def escape_md(text: str) -> str:
@@ -69,6 +73,20 @@ def to_json(value: Any) -> Any:
     return str(value)
 
 
+def fit(items: Iterable[Any]) -> list[Any]:
+    """The leading JSON items that together stay within MAX_PAGE_CHARS.
+
+    Empty when the first item alone is larger; the caller says what to change.
+    """
+    page, size = [], 0
+    for item in items:
+        size += len(json.dumps(item, ensure_ascii=False))
+        if size > MAX_PAGE_CHARS:
+            break
+        page.append(item)
+    return page
+
+
 def cell(value: Any) -> str:
     """One markdown table cell for a JSON value from to_json."""
     if value is None:
@@ -84,6 +102,14 @@ def cell(value: Any) -> str:
     if isinstance(value, list):
         return ", ".join(cell(v) for v in value)
     return escape_md(str(value))
+
+
+def fenced(text: str, info: str = "") -> str:
+    """A code block whose fence is longer than any backtick run in the text,
+    so ledger text cannot close it."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return f"{fence}{info}\n{text.rstrip(chr(10))}\n{fence}"
 
 
 def table(headers: Sequence[str], rows: Iterable[Sequence[Any]]) -> str:

@@ -28,7 +28,8 @@ def units(query: dict) -> str:
 
 async def test_no_settings_lists_tools_and_reports_on_call() -> None:
     async with serve() as client:
-        assert len((await client.list_tools()).tools) == 2
+        names = {t.name for t in (await client.list_tools()).tools}
+        assert {"beancount_describe_ledger", "beancount_query"} <= names
         error = await call_error(client, "beancount_describe_ledger")
         assert "No ledger is set" in error and "BEANCOUNT_FILE" in error
 
@@ -74,7 +75,7 @@ async def test_reload_after_a_change(small_ledger: Path, tmp_path: Path) -> None
 async def test_no_bql_flag_removes_the_query_tool(small_ledger: Path) -> None:
     async with serve({"BEANCOUNT_FILE": str(small_ledger)}, ["--no-bql"]) as client:
         names = {t.name for t in (await client.list_tools()).tools}
-        assert names == {"beancount_describe_ledger"}
+        assert "beancount_query" not in names and "beancount_list_accounts" in names
         assert (await call(client, "beancount_describe_ledger"))["bql_enabled"] is False
 
 
@@ -285,6 +286,10 @@ async def test_free_text_is_masked_everywhere(tmp_path: Path, bql: str) -> None:
     async with serve({"BEANCOUNT_FILE": str(ledger)}) as client:
         result = await client.call_tool("beancount_query", {"bql": bql, "limit": 500})
         everything = (text_of(result) + json.dumps(result.structured_content)).lower()
+        if result.structured_content:  # a refusal has no structured half
+            # The revision is a random hex digest; it can hold these digits.
+            revision = result.structured_content["ledger_revision"]
+            everything = everything.replace(revision, "")
         for secret in ("4000", "1234", "3704", "123456789011"):
             assert secret not in everything, (bql, secret)
 

@@ -14,7 +14,6 @@ MAX_WORKERS children run at once, so parallel calls cannot multiply the
 memory limit; a call that waits for a free worker spends its own time limit.
 """
 
-import json
 import multiprocessing
 import os
 import resource
@@ -29,14 +28,12 @@ from beanquery import parser
 from beanquery.parser import ast
 
 from bean_mcp.ledger import Snapshot
-from bean_mcp.serialize import escape_md, to_json
+from bean_mcp.serialize import MAX_PAGE_CHARS, escape_md, fit, to_json
 
 ALLOWED = (ast.Select, ast.Journal, ast.Balances)
 MAX_BQL_CHARS = 4000
 MAX_WORKERS = 2
 _workers = threading.BoundedSemaphore(MAX_WORKERS)
-# A page stops early when its rows pass this size, so one result stays readable.
-MAX_PAGE_CHARS = 20_000
 
 
 class QueryError(Exception):
@@ -99,24 +96,14 @@ def _limit_memory(extra_mb: int) -> None:
 
 
 def _page(rows: list, offset: int) -> list[list]:
-    """Serialise rows until the page reaches MAX_PAGE_CHARS.
-
-    So the child never sends more than that to the server. A first row that
-    is larger alone is an error: no page can hold it.
-    """
-    page, size = [], 0
-    for number, row in enumerate(rows, start=offset + 1):
-        cells = [to_json(v) for v in row]
-        size += len(json.dumps(cells, ensure_ascii=False))
-        if size > MAX_PAGE_CHARS:
-            if not page:
-                raise QueryError(
-                    f"Row {number} alone is larger than {MAX_PAGE_CHARS} characters. "
-                    "Select fewer columns, or reduce a wide column such as balance "
-                    "with WHERE or GROUP BY."
-                )
-            break
-        page.append(cells)
+    """The rows that fit in one page, so the child never sends more than that."""
+    page = fit([to_json(v) for v in row] for row in rows)
+    if rows and not page:
+        raise QueryError(
+            f"Row {offset + 1} alone is larger than {MAX_PAGE_CHARS} characters. "
+            "Select fewer columns, or reduce a wide column such as balance "
+            "with WHERE or GROUP BY."
+        )
     return page
 
 
