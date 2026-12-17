@@ -14,6 +14,7 @@ MAX_WORKERS children run at once, so parallel calls cannot multiply the
 memory limit; a call that waits for a free worker spends its own time limit.
 """
 
+import json
 import multiprocessing
 import os
 import resource
@@ -34,6 +35,8 @@ ALLOWED = (ast.Select, ast.Journal, ast.Balances)
 MAX_BQL_CHARS = 4000
 MAX_WORKERS = 2
 _workers = threading.BoundedSemaphore(MAX_WORKERS)
+# A page stops early when its rows pass this size, so one result stays readable.
+MAX_PAGE_CHARS = 20_000
 
 
 class QueryError(Exception):
@@ -95,6 +98,28 @@ def _limit_memory(extra_mb: int) -> None:
     resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
 
 
+def _page(rows: list, offset: int) -> list[list]:
+    """Serialise rows until the page reaches MAX_PAGE_CHARS.
+
+    So the child never sends more than that to the server. A first row that
+    is larger alone is an error: no page can hold it.
+    """
+    page, size = [], 0
+    for number, row in enumerate(rows, start=offset + 1):
+        cells = [to_json(v) for v in row]
+        size += len(json.dumps(cells, ensure_ascii=False))
+        if size > MAX_PAGE_CHARS:
+            if not page:
+                raise QueryError(
+                    f"Row {number} alone is larger than {MAX_PAGE_CHARS} characters. "
+                    "Select fewer columns, or reduce a wide column such as balance "
+                    "with WHERE or GROUP BY."
+                )
+            break
+        page.append(cells)
+    return page
+
+
 def _child(
     out: Connection,
     snapshot: Snapshot,
@@ -117,8 +142,10 @@ def _child(
         rows = cursor.fetchall()
         description = cursor.description or []
         columns = [{"name": c.name, "type": c.datatype.__name__} for c in description]
-        page = [[to_json(v) for v in row] for row in rows[offset : offset + limit]]
+        page = _page(rows[offset : offset + limit], offset)
         out.send(("ok", QueryResult(columns, page, len(rows))))
+    except QueryError as exc:
+        out.send(("refused", str(exc)))
     except MemoryError:
         out.send(("memory", None))
     except Exception as exc:
@@ -189,6 +216,8 @@ def _run_child(
             f"The query needed more than {memory_mb} MB and was stopped. Narrow it "
             "with WHERE, or avoid the balance column over long ranges."
         )
+    if status == "refused":
+        raise QueryError(payload)
     if status == "error":
         raise QueryError(f"The query failed: {payload}")
     return payload
