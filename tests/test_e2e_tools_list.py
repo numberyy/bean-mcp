@@ -15,25 +15,23 @@ from mcp import Client
 pytestmark = pytest.mark.anyio
 
 SNAPSHOT = Path(__file__).parent / "snapshots" / "tools_list.json"
-# Claude Code loads tool descriptions on search; the whole list stays small.
+# The size on the wire (compact JSON). Clients without tool search load it all.
 MAX_TOOLS_LIST_CHARS = 30_000
 
 
 async def test_tools_list_matches_the_snapshot(client: Client) -> None:
-    tools = (await client.list_tools()).tools
-    current = json.dumps(
-        [t.model_dump(mode="json", by_alias=True, exclude_none=True) for t in tools],
-        indent=2,
-        sort_keys=True,
-        ensure_ascii=False,
-    )
+    tools = [
+        t.model_dump(mode="json", by_alias=True, exclude_none=True)
+        for t in (await client.list_tools()).tools
+    ]
+    current = json.dumps(tools, indent=2, sort_keys=True, ensure_ascii=False)
     if os.environ.get("UPDATE_SNAPSHOT"):
         SNAPSHOT.parent.mkdir(exist_ok=True)
         SNAPSHOT.write_text(current + "\n")
     assert current + "\n" == SNAPSHOT.read_text(), (
         "tools/list changed; see the docstring"
     )
-    assert len(current) < MAX_TOOLS_LIST_CHARS
+    assert len(json.dumps(tools, ensure_ascii=False)) < MAX_TOOLS_LIST_CHARS
 
 
 async def test_every_tool_is_read_only_with_an_output_schema(client: Client) -> None:

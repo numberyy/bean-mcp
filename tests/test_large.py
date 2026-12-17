@@ -34,6 +34,8 @@ CALLS: list[tuple[str, dict[str, Any]]] = [
     ("beancount_list_accounts", {"limit": 500}),
     ("beancount_check_ledger", {"limit": 500}),
     ("beancount_query", {"bql": "SELECT date, narration, position", "limit": 500}),
+    ("beancount_search_transactions", {"narration": "e", "limit": 500}),
+    ("beancount_search_transactions", {"payee": "no such payee"}),
 ]
 
 
@@ -48,6 +50,23 @@ async def large(anyio_backend: str) -> AsyncIterator[Client]:
 async def test_tool_answers_in_time_and_size(
     large: Client, tool: str, arguments: dict[str, Any]
 ) -> None:
+    await measure(large, tool, arguments)
+
+
+async def test_get_entry_on_the_last_transaction(large: Client) -> None:
+    last = await call(large, "beancount_search_transactions", start_date="2024-12-01")
+    while last["next_cursor"]:
+        last = await call(
+            large,
+            "beancount_search_transactions",
+            start_date="2024-12-01",
+            cursor=last["next_cursor"],
+        )
+    entry_id = last["transactions"][-1]["entry_id"]
+    await measure(large, "beancount_get_entry", {"entry_id": entry_id})
+
+
+async def measure(large: Client, tool: str, arguments: dict[str, Any]) -> None:
     started = time.monotonic()
     result = await large.call_tool(tool, arguments)
     seconds = time.monotonic() - started

@@ -9,6 +9,7 @@ only one of the two halves.
 import datetime
 import sys
 from collections.abc import Callable
+from decimal import Decimal
 from importlib.metadata import version
 from typing import Annotated, Literal, TypeVar
 
@@ -19,7 +20,7 @@ from pydantic import Field
 
 from bean_mcp import tasks
 from bean_mcp.ledger import Ledger, LedgerUnavailable, Snapshot
-from bean_mcp.serialize import table
+from bean_mcp.serialize import escape_md, fenced, table
 from bean_mcp.settings import Settings, parse_args
 
 INSTRUCTIONS = (
@@ -32,6 +33,7 @@ INSTRUCTIONS = (
     "only when they cannot answer."
 )
 
+Text = Annotated[str | None, Field(max_length=200)]
 Limit = Annotated[int, Field(ge=1, le=tasks.MAX_ROWS, description="Rows per page.")]
 Cursor = Annotated[
     str | None,
@@ -68,6 +70,15 @@ def _paged(model: tasks.Paged, text: str) -> CallToolResult:
     if model.hint:
         text += f"\n\n{model.hint} next_cursor: {model.next_cursor}"
     return _result(model, text + _footer(model))
+
+
+def _posting(p: tasks.Posting) -> str:
+    text = f"{p.account} {p.units.number} {p.units.currency}"
+    if p.cost:
+        text += f" {{{p.cost.number} {p.cost.currency}}}"
+    if p.price:
+        text += f" @ {p.price.number} {p.price.currency}"
+    return text
 
 
 class Tools:
@@ -167,6 +178,106 @@ class Tools:
         ]
         return _paged(r, table(["Account", "Opened", "Closed", "Currencies"], rows))
 
+    def search_transactions(
+        self,
+        account: Annotated[
+            Text, Field(description="Only postings to this account or its subaccounts.")
+        ] = None,
+        payee: Annotated[
+            Text, Field(description="Text in the payee, any case.")
+        ] = None,
+        narration: Annotated[
+            Text, Field(description="Text in the narration, any case.")
+        ] = None,
+        start_date: Annotated[
+            datetime.date | None, Field(description="First date, inclusive.")
+        ] = None,
+        end_date: Annotated[
+            datetime.date | None, Field(description="Last date, inclusive.")
+        ] = None,
+        min_amount: Annotated[
+            Decimal | None,
+            Field(description="Smallest absolute amount of a matching posting."),
+        ] = None,
+        max_amount: Annotated[
+            Decimal | None,
+            Field(description="Largest absolute amount of a matching posting."),
+        ] = None,
+        tag: Annotated[Text, Field(description="A tag, with or without #.")] = None,
+        link: Annotated[Text, Field(description="A link, with or without ^.")] = None,
+        flag: Annotated[
+            Literal["*", "!"] | None,
+            Field(description='"*" complete or "!" flagged for review.'),
+        ] = None,
+        limit: Limit = 50,
+        cursor: Cursor = None,
+    ) -> Annotated[CallToolResult, tasks.Transactions]:
+        """Search transactions by account, payee, narration, date range, amount, tag, link or flag. Returns each match with its postings, file, line and entry_id (for beancount_get_entry), oldest first."""  # noqa: E501 -- tool descriptions stay on one line
+        where = tasks.TransactionFilter(
+            account=account,
+            payee=payee,
+            narration=narration,
+            start_date=start_date,
+            end_date=end_date,
+            min_amount=min_amount,
+            max_amount=max_amount,
+            tag=tag,
+            link=link,
+            flag=flag,
+        )
+        r = self.run(tasks.search_transactions, where, limit, cursor)
+        rows = [
+            [
+                t.date,
+                t.flag,
+                t.payee,
+                t.narration,
+                "; ".join(_posting(p) for p in t.postings),
+                " ".join([f"#{tag}" for tag in t.tags] + [f"^{x}" for x in t.links]),
+                f"{t.file}:{t.line}",
+                t.entry_id,
+            ]
+            for t in r.transactions
+        ]
+        headers = [
+            "Date",
+            "Flag",
+            "Payee",
+            "Narration",
+            "Postings",
+            "Tags and links",
+            "File",
+            "Entry id",
+        ]
+        return _paged(r, table(headers, rows))
+
+    def get_entry(
+        self,
+        entry_id: Annotated[
+            str,
+            Field(
+                description="An entry_id from beancount_search_transactions.",
+                pattern=r"^[0-9a-f]{12}-[0-9]{1,6}$",
+            ),
+        ],
+    ) -> Annotated[CallToolResult, tasks.Entry]:
+        """Get one entry by entry_id: its full Beancount text, file and line, and for a transaction the balance of each of its accounts just before and after it."""  # noqa: E501 -- tool descriptions stay on one line
+        r = self.run(tasks.get_entry, entry_id)
+        where = f"{r.file}:{r.line}" if r.file else "unknown file"
+        text = f"{escape_md(r.type)} on {r.date}, {escape_md(where)}\n\n"
+        text += fenced(r.text, "beancount")
+        if r.balances:
+            rows = [
+                [
+                    b.account,
+                    [p.model_dump() for p in b.before],
+                    [p.model_dump() for p in b.after],
+                ]
+                for b in r.balances
+            ]
+            text += "\n\n" + table(["Account", "Before", "After"], rows)
+        return _result(r, text + _footer(r))
+
 
 def make_ledger(settings: Settings) -> Ledger:
     """The ledger from settings; a bad path is reported by every tool call."""
@@ -188,6 +299,12 @@ def build_server(settings: Settings, ledger: Ledger) -> MCPServer:
     registered: list[tuple[Callable[..., CallToolResult], str, str]] = [
         (tools.describe_ledger, "beancount_describe_ledger", "Describe the ledger"),
         (tools.list_accounts, "beancount_list_accounts", "List accounts"),
+        (
+            tools.search_transactions,
+            "beancount_search_transactions",
+            "Search transactions",
+        ),
+        (tools.get_entry, "beancount_get_entry", "Get one entry"),
         (tools.check_ledger, "beancount_check_ledger", "Check the ledger for errors"),
     ]
     if settings.bql:

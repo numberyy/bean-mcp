@@ -76,6 +76,10 @@ class Snapshot:
             seen[digest] += 1
         return ids
 
+    @cached_property
+    def entry_index(self) -> dict[str, int]:
+        return {entry_id: i for i, entry_id in enumerate(self.entry_ids)}
+
 
 # An IBAN: two letters, two check digits, then 11 to 30 letters or digits,
 # optionally in groups of four. No word boundaries: imported text glues

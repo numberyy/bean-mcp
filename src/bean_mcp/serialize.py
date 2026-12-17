@@ -104,6 +104,14 @@ def cell(value: Any) -> str:
     return escape_md(str(value))
 
 
+def fenced(text: str, info: str = "") -> str:
+    """A code block whose fence is longer than any backtick run in the text,
+    so ledger text cannot close it."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return f"{fence}{info}\n{text.rstrip(chr(10))}\n{fence}"
+
+
 def table(headers: Sequence[str], rows: Iterable[Sequence[Any]]) -> str:
     lines = [
         "| " + " | ".join(escape_md(h) for h in headers) + " |",
