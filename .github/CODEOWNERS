@@ -1,0 +1,7 @@
+# The maintainer reviews every change. Workflows, release and security
+# files are listed on their own so that this stays true if more owners join.
+*                   @numberyy
+/.github/           @numberyy
+/SECURITY.md        @numberyy
+/pyproject.toml     @numberyy
+/uv.lock            @numberyy
