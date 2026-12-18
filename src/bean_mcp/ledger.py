@@ -18,7 +18,7 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from functools import cached_property
 from pathlib import Path
@@ -51,14 +51,64 @@ class _Unstable(Exception):
 
 
 @dataclass(frozen=True)
+class ErrorRecord:
+    """One load error before the view: absolute path and unmasked message.
+
+    The write check compares these between loads; never output them.
+    """
+
+    kind: str
+    filename: str | None
+    lineno: int | None
+    message: str
+
+
+@dataclass(frozen=True)
+class RawLoad:
+    """One raw load: what Beancount returned, before the view.
+
+    file_hashes maps each source file to the SHA-256 of its bytes, read after
+    the load.
+    """
+
+    root: Path
+    entries: list[data.Directive]
+    errors: list[Any]
+    options: dict[str, Any]
+    sources: tuple[str, ...]
+    file_hashes: dict[str, str]
+
+    @cached_property
+    def error_records(self) -> tuple[ErrorRecord, ...]:
+        records = []
+        for error in self.errors:
+            source = error.source or {}
+            records.append(
+                ErrorRecord(
+                    kind=type(error).__name__,
+                    filename=source.get("filename"),
+                    lineno=source.get("lineno"),
+                    message=str(error.message),
+                )
+            )
+        return tuple(records)
+
+
+@dataclass(frozen=True)
 class Snapshot:
-    """The served view of one load. sources holds absolute paths: never output it."""
+    """The served view of one load.
+
+    sources, error_records and file_hashes hold absolute paths and unmasked
+    text: never output them.
+    """
 
     entries: list[data.Directive]
     errors: list[Any]
     options: dict[str, Any]
     sources: tuple[str, ...]
     revision: str
+    error_records: tuple[ErrorRecord, ...] = ()
+    file_hashes: dict[str, str] = field(default_factory=dict)
     reload_error: str | None = None
 
     @cached_property
@@ -111,7 +161,7 @@ def mask(text: str) -> str:
     return _LONG_NUMBER.sub(_last_four, _IBAN.sub(_last_four, text))
 
 
-class _View:
+class View:
     """Makes the served view of loaded values: relative paths everywhere, and
     masked free text when masking is on. Masking is best effort: it finds
     numbers by pattern."""
@@ -226,8 +276,13 @@ def _changed_since(paths: Iterable[str], started_ns: int) -> bool:
     return False
 
 
-def load_snapshot(path: Path, masked: bool) -> tuple[Snapshot, list[str]]:
-    """Load, check and serve the ledger; also return the paths to watch.
+def hash_file(path: str) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def load_raw(path: Path, extra: str | None = None) -> RawLoad:
+    """Load the ledger with Beancount, unchanged; extra is more ledger text,
+    read as a second source in memory (its entries are named "<string>").
 
     Raises LedgerUnavailable for a refusal.
     """
@@ -237,8 +292,11 @@ def load_snapshot(path: Path, masked: bool) -> tuple[Snapshot, list[str]]:
             "Check BEANCOUNT_FILE."
         )
     root = Path(os.path.realpath(path)).parent
+    sources_in: list[tuple[str, bool]] = [(str(path), True)]
+    if extra is not None:
+        sources_in.append((extra, False))
     # loader._load is private: it is the cache-free loader that Fava uses.
-    entries, errors, options = loader._load([(str(path), True)], None, None, None)
+    entries, errors, options = loader._load(sources_in, None, None, None)
     sources = sorted(_sources(entries, errors, options))
     inside = [s for s in sources if Path(os.path.realpath(s)).is_relative_to(root)]
     if len(inside) < len(sources):
@@ -248,14 +306,32 @@ def load_snapshot(path: Path, masked: bool) -> tuple[Snapshot, list[str]]:
             "ledger file; move them or remove the include.",
             watched=_watched(root, inside),
         )
-    watched = _watched(root, sources)
-    view = _View(root, masked)
-    snapshot = Snapshot(
-        entries=view(entries),
-        errors=view(errors),
-        options=view(options),
+    return RawLoad(
+        root=root,
+        entries=entries,
+        errors=errors,
+        options=options,
         sources=tuple(sources),
+        file_hashes={source: hash_file(source) for source in sources},
+    )
+
+
+def load_snapshot(path: Path, masked: bool) -> tuple[Snapshot, list[str]]:
+    """Load, check and serve the ledger; also return the paths to watch.
+
+    Raises LedgerUnavailable for a refusal.
+    """
+    raw = load_raw(path)
+    watched = _watched(raw.root, raw.sources)
+    view = View(raw.root, masked)
+    snapshot = Snapshot(
+        entries=view(raw.entries),
+        errors=view(raw.errors),
+        options=view(raw.options),
+        sources=raw.sources,
         revision=_signature(watched)[:12],
+        error_records=raw.error_records,
+        file_hashes=raw.file_hashes,
     )
     return snapshot, watched
 
@@ -279,6 +355,14 @@ class Ledger:
         self._watched: list[str] = []
         self._tried: str | None = None
 
+    @property
+    def path(self) -> Path | None:
+        return self._path
+
+    @property
+    def masked(self) -> bool:
+        return self._masked
+
     def start(self) -> None:
         """Start the first load in the background; the server lists tools at once."""
         if self._path is not None:
@@ -301,10 +385,21 @@ class Ledger:
             elif _signature(self._watched) != self._tried:
                 time.sleep(SETTLE_SECONDS)
                 self._load()
-            if self._refusal is not None:
-                raise LedgerUnavailable(self._refusal)
-            assert self._snapshot is not None
-            return self._snapshot
+            return self._served()
+
+    def reload(self) -> Snapshot:
+        """Load now, also when no file looks changed. The write path calls it."""
+        if self._path is None:
+            raise LedgerUnavailable(self._setup_error or "No ledger is set.")
+        with self._lock:
+            self._load()
+            return self._served()
+
+    def _served(self) -> Snapshot:
+        if self._refusal is not None:
+            raise LedgerUnavailable(self._refusal)
+        assert self._snapshot is not None
+        return self._snapshot
 
     def _load(self) -> None:
         assert self._path is not None
