@@ -74,6 +74,14 @@ async def test_an_input_over_its_limit_names_the_parameter(client: Client) -> No
     assert "prefix" in error and "200" in error
 
 
+async def test_an_unknown_argument_is_refused_with_the_allowed_names(
+    client: Client,
+) -> None:
+    error = await call_error(client, "beancount_list_accounts", prefx="Assets:US")
+    assert "Unknown argument(s) for beancount_list_accounts: prefx." in error
+    assert "Allowed: " in error and "prefix" in error
+
+
 async def test_check_ledger_without_errors(client: Client) -> None:
     r = await call(client, "beancount_check_ledger")
     assert r["errors"] == [] and r["total_rows"] == 0 and r["load_error_count"] == 0
