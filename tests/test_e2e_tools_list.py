@@ -64,10 +64,14 @@ async def test_write_mode_only_adds_the_write_tools(
     assert size < MAX_TOOLS_LIST_CHARS_WITH_WRITE
 
 
-async def test_readme_tool_table_matches_the_tools(client: Client) -> None:
+async def test_readme_tool_table_matches_the_tools(
+    client: Client, small_ledger: Path
+) -> None:
+    async with serve({"BEANCOUNT_FILE": str(small_ledger)}, WRITE) as writing:
+        added = [t for t in await list_tools(writing) if t["name"] in WRITE_TOOLS]
     rows = [
-        f"| `{t.name}` | {(t.description or '').replace('|', '/')} |"
-        for t in (await client.list_tools()).tools
+        f"| `{t['name']}` | {t['description'].replace('|', '/')} |"
+        for t in [*await list_tools(client), *added]
     ]
     table = "\n".join(["| Tool | What it does |", "|---|---|", *rows]) + "\n"
     readme = README.read_text()

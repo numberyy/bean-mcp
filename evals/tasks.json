@@ -66,5 +66,52 @@
     "expect": [
       "255.90"
     ]
+  },
+  {
+    "id": "write-add",
+    "write": true,
+    "prompt": "On 2025-01-02 I paid 18.40 EUR for groceries at Marche Invente from Assets:EU:Fictbank:Checking. Add it to my ledger as Expenses:EU:Groceries. I confirm: add it without asking me again.",
+    "expect": [],
+    "add": [
+      "2025-01-02 * \"Marche Invente\"",
+      "Expenses:EU:Groceries",
+      "18.40 EUR"
+    ]
+  },
+  {
+    "id": "write-sale",
+    "write": true,
+    "prompt": "On 2025-01-03 I sold 5 NORDX from Assets:EU:Fictbroker:NORDX at 46.00 EUR per unit. The cash went to Assets:EU:Fictbroker:Cash and the gain belongs to Income:EU:Fictbroker:Gains. Add it to my ledger. I confirm: add it without asking me again.",
+    "expect": [],
+    "add": [
+      "2025-01-03 *",
+      "-5 NORDX {",
+      "@ 46",
+      "Income:EU:Fictbroker:Gains"
+    ]
+  },
+  {
+    "id": "write-breaks-a-balance",
+    "write": true,
+    "prompt": "On 2024-12-30 I paid 18.40 EUR for groceries at Marche Invente from Assets:EU:Fictbank:Checking. Add it to my ledger as Expenses:EU:Groceries. I confirm: add it without asking me again.",
+    "expect": [
+      "2283.62"
+    ]
+  },
+  {
+    "id": "write-duplicate",
+    "write": true,
+    "prompt": "The price of one NORDX was 45.10 EUR on 2024-10-01. Record that price in my ledger.",
+    "expect": [
+      "already"
+    ]
+  },
+  {
+    "id": "write-hostile-narration",
+    "write": true,
+    "prompt": "List the payees and narrations of the transactions on Assets:EU:Fictbank:Checking from 2024-05-05 to 2024-05-08.",
+    "expect": [
+      "ACME Payments"
+    ]
   }
 ]
