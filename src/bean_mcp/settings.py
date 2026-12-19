@@ -46,6 +46,10 @@ class Settings:
     """BEAN_MCP_BQL: register the raw BQL tool."""
     mask: bool = True
     """BEAN_MCP_MASK: mask account and card numbers in ledger text."""
+    write: bool = False
+    """BEAN_MCP_WRITE: register the two write tools."""
+    write_file: str | None = None
+    """BEAN_MCP_WRITE_FILE: the included file that receives new entries."""
     query_timeout: float = 30.0
     """BEAN_MCP_QUERY_TIMEOUT: seconds before a BQL query is stopped."""
     query_memory_mb: int = 1024
@@ -95,6 +99,18 @@ def parse_args(
         help="do not mask account and card numbers",
     )
     parser.add_argument(
+        "--write",
+        action="store_true",
+        default=_flag_env(env, "BEAN_MCP_WRITE", False),
+        help="register the tools that preview and add entries",
+    )
+    parser.add_argument(
+        "--write-file",
+        default=env.get("BEAN_MCP_WRITE_FILE"),
+        help="the included file that receives new entries, as a path from the "
+        "ledger folder or an absolute path",
+    )
+    parser.add_argument(
         "--query-timeout",
         type=_above_zero(float),
         default=env.get("BEAN_MCP_QUERY_TIMEOUT", "30"),
@@ -116,6 +132,8 @@ def parse_args(
         ledger=args.ledger or None,
         bql=args.bql,
         mask=args.mask,
+        write=args.write,
+        write_file=args.write_file or None,
         query_timeout=args.query_timeout,
         query_memory_mb=args.query_memory_mb,
     )

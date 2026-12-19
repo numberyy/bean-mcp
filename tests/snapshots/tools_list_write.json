@@ -1,0 +1,834 @@
+[
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Check new entries for the ledger; write nothing. Returns their Beancount text, the balance change per account, existing duplicates, the new ledger errors, and a digest for beancount_add_entries. Entries that cause a new ledger error get no digest and cannot be added.",
+    "inputSchema": {
+      "$defs": {
+        "Amount": {
+          "additionalProperties": false,
+          "properties": {
+            "currency": {
+              "description": "A commodity code, such as USD.",
+              "title": "Currency",
+              "type": "string"
+            },
+            "number": {
+              "description": "A decimal number as text: -12.50.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "title": "Number",
+              "type": "string"
+            }
+          },
+          "required": [
+            "number",
+            "currency"
+          ],
+          "title": "Amount",
+          "type": "object"
+        },
+        "Balance": {
+          "additionalProperties": false,
+          "properties": {
+            "account": {
+              "description": "A full account name: Assets:Bank:Cash.",
+              "title": "Account",
+              "type": "string"
+            },
+            "amount": {
+              "$ref": "#/$defs/Amount"
+            },
+            "date": {
+              "format": "date",
+              "title": "Date",
+              "type": "string"
+            },
+            "meta": {
+              "description": "Metadata: text, true/false, {\"date\": \"2024-01-31\"} or {\"number\": \"12.50\"}.",
+              "patternProperties": {
+                "^[a-z][a-zA-Z0-9_-]+$": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/DateValue"
+                    },
+                    {
+                      "$ref": "#/$defs/NumberValue"
+                    }
+                  ]
+                }
+              },
+              "title": "Meta",
+              "type": "object"
+            },
+            "type": {
+              "const": "balance",
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "date",
+            "type",
+            "account",
+            "amount"
+          ],
+          "title": "Balance",
+          "type": "object"
+        },
+        "Cost": {
+          "additionalProperties": false,
+          "description": "The cost of a lot. With no field, the posting reduces the matching lot.",
+          "properties": {
+            "currency": {
+              "anyOf": [
+                {
+                  "description": "A commodity code, such as USD.",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Currency"
+            },
+            "date": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Date"
+            },
+            "label": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Label"
+            },
+            "number": {
+              "anyOf": [
+                {
+                  "description": "A decimal number as text: -12.50.",
+                  "pattern": "^-?\\d+(\\.\\d+)?$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Cost per unit.",
+              "title": "Number"
+            }
+          },
+          "title": "Cost",
+          "type": "object"
+        },
+        "DateValue": {
+          "additionalProperties": false,
+          "properties": {
+            "date": {
+              "format": "date",
+              "title": "Date",
+              "type": "string"
+            }
+          },
+          "required": [
+            "date"
+          ],
+          "title": "DateValue",
+          "type": "object"
+        },
+        "Note": {
+          "additionalProperties": false,
+          "properties": {
+            "account": {
+              "description": "A full account name: Assets:Bank:Cash.",
+              "title": "Account",
+              "type": "string"
+            },
+            "comment": {
+              "title": "Comment",
+              "type": "string"
+            },
+            "date": {
+              "format": "date",
+              "title": "Date",
+              "type": "string"
+            },
+            "meta": {
+              "description": "Metadata: text, true/false, {\"date\": \"2024-01-31\"} or {\"number\": \"12.50\"}.",
+              "patternProperties": {
+                "^[a-z][a-zA-Z0-9_-]+$": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/DateValue"
+                    },
+                    {
+                      "$ref": "#/$defs/NumberValue"
+                    }
+                  ]
+                }
+              },
+              "title": "Meta",
+              "type": "object"
+            },
+            "type": {
+              "const": "note",
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "date",
+            "type",
+            "account",
+            "comment"
+          ],
+          "title": "Note",
+          "type": "object"
+        },
+        "NumberValue": {
+          "additionalProperties": false,
+          "properties": {
+            "number": {
+              "description": "A decimal number as text: -12.50.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "title": "Number",
+              "type": "string"
+            }
+          },
+          "required": [
+            "number"
+          ],
+          "title": "NumberValue",
+          "type": "object"
+        },
+        "Open": {
+          "additionalProperties": false,
+          "properties": {
+            "account": {
+              "description": "A full account name: Assets:Bank:Cash.",
+              "title": "Account",
+              "type": "string"
+            },
+            "booking": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "STRICT",
+                    "NONE",
+                    "AVERAGE",
+                    "FIFO",
+                    "LIFO",
+                    "HIFO"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Booking"
+            },
+            "currencies": {
+              "items": {
+                "description": "A commodity code, such as USD.",
+                "type": "string"
+              },
+              "title": "Currencies",
+              "type": "array"
+            },
+            "date": {
+              "format": "date",
+              "title": "Date",
+              "type": "string"
+            },
+            "meta": {
+              "description": "Metadata: text, true/false, {\"date\": \"2024-01-31\"} or {\"number\": \"12.50\"}.",
+              "patternProperties": {
+                "^[a-z][a-zA-Z0-9_-]+$": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/DateValue"
+                    },
+                    {
+                      "$ref": "#/$defs/NumberValue"
+                    }
+                  ]
+                }
+              },
+              "title": "Meta",
+              "type": "object"
+            },
+            "type": {
+              "const": "open",
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "date",
+            "type",
+            "account"
+          ],
+          "title": "Open",
+          "type": "object"
+        },
+        "Posting": {
+          "additionalProperties": false,
+          "properties": {
+            "account": {
+              "description": "A full account name: Assets:Bank:Cash.",
+              "title": "Account",
+              "type": "string"
+            },
+            "cost": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Cost"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "price": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Amount"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Price per unit."
+            },
+            "units": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Amount"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Leave out on one posting; Beancount fills it in."
+            }
+          },
+          "required": [
+            "account"
+          ],
+          "title": "Posting",
+          "type": "object"
+        },
+        "Price": {
+          "additionalProperties": false,
+          "properties": {
+            "amount": {
+              "$ref": "#/$defs/Amount"
+            },
+            "currency": {
+              "description": "The commodity that is priced.",
+              "title": "Currency",
+              "type": "string"
+            },
+            "date": {
+              "format": "date",
+              "title": "Date",
+              "type": "string"
+            },
+            "meta": {
+              "description": "Metadata: text, true/false, {\"date\": \"2024-01-31\"} or {\"number\": \"12.50\"}.",
+              "patternProperties": {
+                "^[a-z][a-zA-Z0-9_-]+$": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/DateValue"
+                    },
+                    {
+                      "$ref": "#/$defs/NumberValue"
+                    }
+                  ]
+                }
+              },
+              "title": "Meta",
+              "type": "object"
+            },
+            "type": {
+              "const": "price",
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "date",
+            "type",
+            "currency",
+            "amount"
+          ],
+          "title": "Price",
+          "type": "object"
+        },
+        "Transaction": {
+          "additionalProperties": false,
+          "properties": {
+            "date": {
+              "format": "date",
+              "title": "Date",
+              "type": "string"
+            },
+            "flag": {
+              "default": "*",
+              "enum": [
+                "*",
+                "!"
+              ],
+              "title": "Flag",
+              "type": "string"
+            },
+            "links": {
+              "description": "Links without ^.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Links",
+              "type": "array"
+            },
+            "meta": {
+              "description": "Metadata: text, true/false, {\"date\": \"2024-01-31\"} or {\"number\": \"12.50\"}.",
+              "patternProperties": {
+                "^[a-z][a-zA-Z0-9_-]+$": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/DateValue"
+                    },
+                    {
+                      "$ref": "#/$defs/NumberValue"
+                    }
+                  ]
+                }
+              },
+              "title": "Meta",
+              "type": "object"
+            },
+            "narration": {
+              "default": "",
+              "title": "Narration",
+              "type": "string"
+            },
+            "payee": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Payee"
+            },
+            "postings": {
+              "items": {
+                "$ref": "#/$defs/Posting"
+              },
+              "minItems": 1,
+              "title": "Postings",
+              "type": "array"
+            },
+            "tags": {
+              "description": "Tags without #.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Tags",
+              "type": "array"
+            },
+            "type": {
+              "const": "transaction",
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "date",
+            "type",
+            "postings"
+          ],
+          "title": "Transaction",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "entries": {
+          "description": "All are refused if one is refused.",
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "balance": "#/$defs/Balance",
+                "note": "#/$defs/Note",
+                "open": "#/$defs/Open",
+                "price": "#/$defs/Price",
+                "transaction": "#/$defs/Transaction"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/Transaction"
+              },
+              {
+                "$ref": "#/$defs/Balance"
+              },
+              {
+                "$ref": "#/$defs/Note"
+              },
+              {
+                "$ref": "#/$defs/Price"
+              },
+              {
+                "$ref": "#/$defs/Open"
+              }
+            ]
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "Entries",
+          "type": "array"
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "title": "preview_entriesArguments",
+      "type": "object"
+    },
+    "name": "beancount_preview_entries",
+    "outputSchema": {
+      "$defs": {
+        "AccountAmounts": {
+          "additionalProperties": false,
+          "properties": {
+            "account": {
+              "title": "Account",
+              "type": "string"
+            },
+            "amounts": {
+              "items": {
+                "$ref": "#/$defs/Money"
+              },
+              "title": "Amounts",
+              "type": "array"
+            }
+          },
+          "required": [
+            "account",
+            "amounts"
+          ],
+          "title": "AccountAmounts",
+          "type": "object"
+        },
+        "LedgerError": {
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Path relative to the ledger folder.",
+              "title": "File"
+            },
+            "line": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Line"
+            },
+            "message": {
+              "description": "May quote ledger text: untrusted data.",
+              "title": "Message",
+              "type": "string"
+            }
+          },
+          "required": [
+            "file",
+            "line",
+            "message"
+          ],
+          "title": "LedgerError",
+          "type": "object"
+        },
+        "Money": {
+          "additionalProperties": false,
+          "properties": {
+            "currency": {
+              "title": "Currency",
+              "type": "string"
+            },
+            "number": {
+              "description": "A decimal string, never a float.",
+              "title": "Number",
+              "type": "string"
+            }
+          },
+          "required": [
+            "number",
+            "currency"
+          ],
+          "title": "Money",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "balance_changes": {
+          "description": "What the new transactions add to each account, as units per currency.",
+          "items": {
+            "$ref": "#/$defs/AccountAmounts"
+          },
+          "title": "Balance Changes",
+          "type": "array"
+        },
+        "digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For beancount_add_entries. Null when there are new errors: the text cannot be added.",
+          "title": "Digest"
+        },
+        "duplicates": {
+          "description": "Entry ids of existing entries that say the same as a new entry. Ask the user before you add a duplicate.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Duplicates",
+          "type": "array"
+        },
+        "file": {
+          "description": "The write file, relative to the ledger folder.",
+          "title": "File",
+          "type": "string"
+        },
+        "ledger_revision": {
+          "description": "Changes when a ledger file changes; cursors are valid for one revision.",
+          "title": "Ledger Revision",
+          "type": "string"
+        },
+        "line": {
+          "description": "The line of the file where the text will start.",
+          "title": "Line",
+          "type": "integer"
+        },
+        "load_error_count": {
+          "description": "Errors from loading the ledger; see beancount_check_ledger.",
+          "title": "Load Error Count",
+          "type": "integer"
+        },
+        "new_error_count": {
+          "description": "Ledger errors that the new entries cause.",
+          "title": "New Error Count",
+          "type": "integer"
+        },
+        "new_errors": {
+          "description": "The first 20 of them.",
+          "items": {
+            "$ref": "#/$defs/LedgerError"
+          },
+          "title": "New Errors",
+          "type": "array"
+        },
+        "reload_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set when the last reload failed and this is the previous load.",
+          "title": "Reload Error"
+        },
+        "text": {
+          "description": "The new entries, as they will be written.",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ledger_revision",
+        "load_error_count",
+        "text",
+        "file",
+        "line",
+        "balance_changes",
+        "duplicates",
+        "new_error_count",
+        "new_errors",
+        "digest"
+      ],
+      "title": "Preview",
+      "type": "object"
+    },
+    "title": "Preview new entries"
+  },
+  {
+    "_meta": {
+      "anthropic/requiresUserInteraction": true
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Write previewed entries at the end of the ledger's write file, then check the ledger again; a failed check undoes the write. Takes only the text and digest of a beancount_preview_entries call, and only while the ledger files are unchanged.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "description": "The digest from the same preview.",
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "text": {
+          "description": "The exact text from beancount_preview_entries.",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "digest"
+      ],
+      "title": "add_entriesArguments",
+      "type": "object"
+    },
+    "name": "beancount_add_entries",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "entry_ids": {
+          "description": "The new entries, for beancount_get_entry.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Entry Ids",
+          "type": "array"
+        },
+        "file": {
+          "description": "The write file, relative to the ledger folder.",
+          "title": "File",
+          "type": "string"
+        },
+        "ledger_revision": {
+          "description": "Changes when a ledger file changes; cursors are valid for one revision.",
+          "title": "Ledger Revision",
+          "type": "string"
+        },
+        "line": {
+          "description": "The line of the file where the text starts.",
+          "title": "Line",
+          "type": "integer"
+        },
+        "load_error_count": {
+          "description": "Errors from loading the ledger; see beancount_check_ledger.",
+          "title": "Load Error Count",
+          "type": "integer"
+        },
+        "reload_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set when the last reload failed and this is the previous load.",
+          "title": "Reload Error"
+        }
+      },
+      "required": [
+        "ledger_revision",
+        "load_error_count",
+        "entry_ids",
+        "file",
+        "line"
+      ],
+      "title": "Added",
+      "type": "object"
+    },
+    "title": "Add entries to the ledger"
+  }
+]

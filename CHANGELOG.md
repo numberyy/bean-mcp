@@ -5,6 +5,9 @@ names, argument names and output schemas are public API.
 
 ## Unreleased
 
+- With `--write` and `--write-file`, two tools add entries to one file of the
+  ledger: `beancount_preview_entries` and `beancount_add_entries`. They are off
+  by default.
 - A tool call with an unknown argument is refused, and the error names the
   unknown and the allowed arguments; each input schema sets
   `additionalProperties: false`. Before, a misspelled argument was ignored.

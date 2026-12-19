@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The write core: preview and add on copies of invented ledgers.
 
-No tool calls these yet, so the tests call the core directly. Each test
+These call the core directly; test_e2e_write.py calls the tools. Each test
 writes its own copy; none writes the shared small fixture.
 """
 
@@ -93,7 +93,7 @@ def test_preview_writes_nothing_and_gives_text_and_digest(tmp_path: Path) -> Non
     before = folder_state(target.parent)
     preview = writer.preview(entries(lunch()))
     assert folder_state(target.parent) == before
-    assert preview.target == "inbox.beancount"
+    assert preview.file == "inbox.beancount"
     assert preview.text.startswith('2024-03-05 * "Lunch"\n')
     assert preview.new_errors == []
     assert preview.digest
@@ -353,6 +353,54 @@ def test_errors_on_existing_entries_come_out_masked(tmp_path: Path) -> None:
     assert str(tmp_path) not in error.message
 
 
+def test_the_balance_change_uses_the_booked_entries(tmp_path: Path) -> None:
+    """Units that Beancount fills in count; a price that a plugin adds does not."""
+    _, writer = make(tmp_path, plugins='plugin "beancount.plugins.implicit_prices"')
+    buy = {
+        "type": "transaction",
+        "date": "2024-03-06",
+        "postings": [
+            {
+                "account": "Assets:Broker:Fund",
+                "units": money("2", "FUND"),
+                "cost": {"number": "60.00", "currency": "EUR"},
+            },
+            {"account": "Assets:Broker:Cash"},
+        ],
+    }
+    preview = writer.preview(entries(buy, lunch(), lunch()))
+    assert {
+        c.account: [(m.number, m.currency) for m in c.amounts]
+        for c in preview.balance_changes
+    } == {
+        "Assets:Bank:Checking": [("-24.68", "EUR")],
+        "Assets:Broker:Cash": [("-120.00", "EUR")],
+        "Assets:Broker:Fund": [("2", "FUND")],
+        "Expenses:Food": [("24.68", "EUR")],
+    }
+    assert preview.duplicates == []
+    assert len(writer.add(preview.text, preview.digest or "").entry_ids) == 3
+
+
+def test_a_duplicate_is_found_by_its_content(tmp_path: Path) -> None:
+    _, writer = make(tmp_path)
+    first = writer.preview(entries(lunch()))
+    added = writer.add(first.text, first.digest or "")
+    assert writer.preview(entries(lunch())).duplicates == added.entry_ids
+    assert writer.preview(entries(lunch(amount="12.35"))).duplicates == []
+
+
+def test_many_new_errors_are_counted_and_the_first_are_shown(tmp_path: Path) -> None:
+    checks = "".join(
+        f"\n2024-04-{day:02} balance Expenses:Food  0.00 EUR\n" for day in range(1, 31)
+    )
+    _, writer = make(tmp_path, inbox=INBOX + checks)
+    preview = writer.preview(entries(lunch()))
+    assert preview.new_error_count == 30
+    assert len(preview.new_errors) == write_module.MAX_SHOWN_ERRORS
+    assert preview.digest is None
+
+
 # -- existing errors and the target --------------------------------------------
 
 
@@ -435,7 +483,7 @@ def test_an_add_writes_once_and_a_repeat_is_refused(tmp_path: Path) -> None:
         writer.add(preview.text, preview.digest or "")
     assert target.read_bytes() == old + b"\n" + preview.text.encode()
     snapshot = writer._ledger.get()
-    assert added.revision == snapshot.revision
+    assert added.ledger_revision == snapshot.revision
     (index,) = [snapshot.entry_index[i] for i in added.entry_ids]
     entry = snapshot.entries[index]
     assert isinstance(entry, data.Transaction)
@@ -647,3 +695,54 @@ def test_no_hidden_file_is_left_behind(tmp_path: Path) -> None:
         "inbox.beancount",
         "main.beancount",
     ]
+
+
+# -- disk errors ---------------------------------------------------------------
+
+
+def broken(*_: Any, **__: Any) -> None:
+    raise OSError(5, "Input/output error", "/secret/path")
+
+
+@pytest.mark.parametrize("step", ["os.replace", "tempfile.mkstemp", "fcntl.flock"])
+def test_a_disk_error_before_the_write_adds_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: str
+) -> None:
+    target, writer = make(tmp_path)
+    preview = writer.preview(entries(lunch()))
+    module, name = step.split(".")
+    monkeypatch.setattr(getattr(write_module, module), name, broken)
+    with pytest.raises(WriteRefused, match="nothing was added") as refused:
+        writer.add(preview.text, preview.digest or "")
+    assert "Input/output error" in str(refused.value)
+    assert "/secret" not in str(refused.value)
+    assert target.read_text() == INBOX
+    assert len(list(target.parent.iterdir())) == 2
+
+
+def test_a_disk_error_after_the_write_undoes_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target, writer = make(tmp_path)
+    preview = writer.preview(entries(lunch()))
+    monkeypatch.setattr(write_module, "sync_folder", broken)
+    with pytest.raises(WriteRefused, match="The add was undone: the disk reported"):
+        writer.add(preview.text, preview.digest or "")
+    assert target.read_text() == INBOX
+
+
+def test_a_failed_put_back_says_that_the_text_is_in_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target, writer = make(tmp_path)
+    preview = writer.preview(entries(lunch()))
+
+    def sync_then_break(_: Path) -> None:
+        monkeypatch.setattr(write_module.os, "replace", broken)
+        broken()
+
+    monkeypatch.setattr(write_module, "sync_folder", sync_then_break)
+    with pytest.raises(WriteRefused, match="could not be put back") as refused:
+        writer.add(preview.text, preview.digest or "")
+    assert "The text was appended" in str(refused.value)
+    assert preview.text in target.read_text()
