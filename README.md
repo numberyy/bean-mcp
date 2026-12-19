@@ -9,7 +9,7 @@ An [MCP](https://modelcontextprotocol.io) server for
 [Beancount](https://github.com/beancount/beancount) ledgers. It runs on your
 machine, reads one ledger, and gives an AI client read-only tools: balances,
 reports, transaction search, prices, transfer checks and fenced BQL queries.
-It has no write tools.
+Tools that add entries exist, but they are off by default.
 
 ## Try it in one minute
 
@@ -90,7 +90,7 @@ your shell's PATH, so give the full path of `uvx` (`which uvx` prints it):
 
 ## Tools
 
-All tools are read-only. Amounts are decimal strings with a currency, never
+These tools are read-only. Amounts are decimal strings with a currency, never
 floats. Dates are inclusive. Each result has a structured half and a complete
 markdown copy, because some clients show the model only one of them.
 
@@ -109,6 +109,10 @@ markdown copy, because some clients show the model only one of them.
 | `beancount_query` | Run one read-only BQL query (SELECT, JOURNAL or BALANCES) on the ledger and return its rows. Use the task tools first. Before writing BQL, call beancount_describe_ledger with section "bql": it returns the BQL guide (also the resource beancount://bql-guide) and every table's columns. |
 <!-- tools:end -->
 
+With `--write`, two more tools are on. `beancount_preview_entries` checks new
+entries and writes nothing. `beancount_add_entries` appends the previewed text
+to the one file that `--write-file` names.
+
 Resources, for clients that attach context: `beancount://accounts` (the open
 accounts) and `beancount://bql-guide` (how to write queries).
 
@@ -121,6 +125,8 @@ Each setting has a flag and an environment variable. The flag wins.
 | Ledger file (absolute path) | `--ledger PATH` | `BEANCOUNT_FILE` | none | 0.1.0 |
 | BQL tool `beancount_query` | `--no-bql` | `BEAN_MCP_BQL=0` | on | 0.1.0 |
 | Mask account and card numbers | `--no-mask` | `BEAN_MCP_MASK=0` | on | 0.1.0 |
+| Tools that add entries | `--write` | `BEAN_MCP_WRITE=1` | off | 0.2.0 |
+| File that gets new entries: included by the ledger, not the main file | `--write-file PATH` | `BEAN_MCP_WRITE_FILE` | none | 0.2.0 |
 | Time limit of one BQL query, seconds | `--query-timeout` | `BEAN_MCP_QUERY_TIMEOUT` | 30 | 0.1.0 |
 | Memory of one BQL query, MB (Linux) | `--query-memory-mb` | `BEAN_MCP_QUERY_MEMORY_MB` | 1024 | 0.1.0 |
 | Check the ledger and exit | `--check` | | | 0.1.0 |

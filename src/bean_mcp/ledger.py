@@ -97,6 +97,11 @@ class RawLoad:
         return tuple(records)
 
 
+def content_hash(entry: data.Directive) -> str:
+    """A short hash of what an entry says, without its metadata, file and line."""
+    return compare.hash_entry(entry, exclude_meta=True)[:12]
+
+
 @dataclass(frozen=True)
 class Snapshot:
     """The served view of one load.
@@ -140,7 +145,7 @@ class Snapshot:
         seen: Counter[str] = Counter()
         ids = []
         for entry in self.entries:
-            digest = compare.hash_entry(entry, exclude_meta=True)[:12]
+            digest = content_hash(entry)
             ids.append(f"{digest}-{seen[digest]}")
             seen[digest] += 1
         return ids

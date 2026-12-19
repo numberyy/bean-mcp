@@ -449,7 +449,7 @@ def to_money(amount: Any) -> Money:
     return units
 
 
-def _units(inventory: Inventory) -> list[Money]:
+def units_by_currency(inventory: Inventory) -> list[Money]:
     """Units per currency: one line each, however many lots the account holds."""
     totals = inventory.reduce(convert.get_units)
     return sorted((to_money(p.units) for p in totals), key=lambda m: m.currency)
@@ -633,8 +633,8 @@ def get_entry(snapshot: Snapshot, entry_id: str) -> Entry:
             balances.append(
                 AccountBalance(
                     account=account,
-                    before=_units(before[account]),
-                    after=_units(after),
+                    before=units_by_currency(before[account]),
+                    after=units_by_currency(after),
                 )
             )
     return Entry(

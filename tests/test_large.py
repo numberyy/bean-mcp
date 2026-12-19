@@ -10,8 +10,10 @@ Runs only when BEAN_MCP_LARGE_LEDGER names the large fixture:
 
 import json
 import os
+import shutil
 import time
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -26,6 +28,9 @@ pytestmark = [
 
 # Far below claude.ai's 240 s per call and the 30 s query worker limit.
 MAX_SECONDS = 10.0
+# A preview and an add each load the whole ledger once. Some MCP clients stop a
+# call after 60 s by default.
+MAX_WRITE_SECONDS = 60.0
 # Both halves of one result together.
 MAX_RESULT_CHARS = 40_000
 
@@ -89,6 +94,32 @@ async def test_get_entry_on_the_last_transaction(large: Client) -> None:
         )
     entry_id = last["transactions"][-1]["entry_id"]
     await measure(large, "beancount_get_entry", {"entry_id": entry_id})
+
+
+async def test_a_write_answers_before_a_client_gives_up(tmp_path: Path) -> None:
+    folder = shutil.copytree(Path(str(LEDGER)).parent, tmp_path / "ledger")
+    env = {"BEANCOUNT_FILE": str(folder / Path(str(LEDGER)).name)}
+    note = {
+        "type": "note",
+        "date": "2024-12-31",
+        "account": "Assets:EU:Fictbank:Checking",
+        "comment": "An invented note",
+    }
+    args = ["--write", "--write-file", "invented.beancount"]
+    async with serve(env, args) as client:
+        await call(client, "beancount_describe_ledger")
+        started = time.monotonic()
+        preview = await call(client, "beancount_preview_entries", entries=[note])
+        previewed = time.monotonic()
+        await call(
+            client,
+            "beancount_add_entries",
+            text=preview["text"],
+            digest=preview["digest"],
+        )
+        added = time.monotonic()
+    print(f"\npreview: {previewed - started:.2f} s, add: {added - previewed:.2f} s")
+    assert max(previewed - started, added - previewed) < MAX_WRITE_SECONDS
 
 
 async def measure(large: Client, tool: str, arguments: dict[str, Any]) -> None:

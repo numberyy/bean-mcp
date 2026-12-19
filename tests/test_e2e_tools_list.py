@@ -9,6 +9,7 @@ with
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -18,27 +19,49 @@ from mcp import Client
 
 pytestmark = pytest.mark.anyio
 
-SNAPSHOT = Path(__file__).parent / "snapshots" / "tools_list.json"
+SNAPSHOTS = Path(__file__).parent / "snapshots"
 README = Path(__file__).parent.parent / "README.md"
 TABLE = re.compile(r"(<!-- tools:start -->\n)(.*?)(<!-- tools:end -->)", re.DOTALL)
 # The size on the wire (compact JSON), about 35,000 with ten tools. Clients
 # without tool search load it all in each conversation.
 MAX_TOOLS_LIST_CHARS = 40_000
+MAX_TOOLS_LIST_CHARS_WITH_WRITE = 50_000
+WRITE_TOOLS = {"beancount_preview_entries", "beancount_add_entries"}
+WRITE = ["--write", "--write-file", "invented.beancount"]
 
 
-async def test_tools_list_matches_the_snapshot(client: Client) -> None:
-    tools = [
+async def list_tools(client: Client) -> list[dict[str, Any]]:
+    return [
         t.model_dump(mode="json", by_alias=True, exclude_none=True)
         for t in (await client.list_tools()).tools
     ]
-    current = json.dumps(tools, indent=2, sort_keys=True, ensure_ascii=False)
+
+
+def check_snapshot(name: str, tools: list[dict[str, Any]]) -> None:
+    current = json.dumps(tools, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
     if os.environ.get("UPDATE_SNAPSHOT"):
-        SNAPSHOT.parent.mkdir(exist_ok=True)
-        SNAPSHOT.write_text(current + "\n")
-    assert current + "\n" == SNAPSHOT.read_text(), (
+        (SNAPSHOTS / name).write_text(current)
+    assert current == (SNAPSHOTS / name).read_text(), (
         "tools/list changed; see the docstring"
     )
+
+
+async def test_tools_list_matches_the_snapshot(client: Client) -> None:
+    tools = await list_tools(client)
+    check_snapshot("tools_list.json", tools)
     assert len(json.dumps(tools, ensure_ascii=False)) < MAX_TOOLS_LIST_CHARS
+
+
+async def test_write_mode_only_adds_the_write_tools(
+    client: Client, small_ledger: Path
+) -> None:
+    async with serve({"BEANCOUNT_FILE": str(small_ledger)}, WRITE) as writing:
+        tools = await list_tools(writing)
+    added = [t for t in tools if t["name"] in WRITE_TOOLS]
+    assert [t for t in tools if t not in added] == await list_tools(client)
+    check_snapshot("tools_list_write.json", added)
+    size = len(json.dumps(tools, ensure_ascii=False))
+    assert size < MAX_TOOLS_LIST_CHARS_WITH_WRITE
 
 
 async def test_readme_tool_table_matches_the_tools(client: Client) -> None:
@@ -83,25 +106,46 @@ CALLS: dict[str, dict[str, Any]] = {
     "beancount_find_unmatched_transfers": {"account": "Assets:Transfers:Clearing"},
     "beancount_check_ledger": {},
     "beancount_query": {"bql": "SELECT date, narration LIMIT 1"},
+    "beancount_preview_entries": {
+        "entries": [
+            {
+                "type": "note",
+                "date": "2024-12-31",
+                "account": "Assets:EU:Fictbank:Checking",
+                "comment": "An invented note",
+            }
+        ]
+    },
+    "beancount_add_entries": {},  # its text and digest come from the preview
 }
 
 
-@pytest.mark.parametrize("args", [[], ["--no-bql"]], ids=["default", "no-bql"])
+@pytest.mark.parametrize(
+    "args", [[], ["--no-bql"], WRITE], ids=["default", "no-bql", "write"]
+)
 async def test_every_listed_tool_has_an_end_to_end_call(
-    small_ledger: Path, args: list[str]
+    small_ledger: Path, tmp_path: Path, args: list[str]
 ) -> None:
-    async with serve({"BEANCOUNT_FILE": str(small_ledger)}, args) as client:
+    folder = shutil.copytree(small_ledger.parent, tmp_path / "ledger")
+    env = {"BEANCOUNT_FILE": str(folder / small_ledger.name)}
+    async with serve(env, args) as client:
         names = [t.name for t in (await client.list_tools()).tools]
         assert not set(names) - set(CALLS), "add an end-to-end call to CALLS"
-        assert ("beancount_query" in names) == (args == [])
+        assert ("beancount_query" in names) == (args != ["--no-bql"])
+        assert (set(names) >= WRITE_TOOLS) == (args == WRITE)
         found = await call(
             client,
             "beancount_search_transactions",
             **CALLS["beancount_search_transactions"],
         )
         entry_id = found["transactions"][0]["entry_id"]
+        preview: dict[str, Any] = {}
         for name in names:
             arguments = CALLS[name]
             if name == "beancount_get_entry":
                 arguments = {"entry_id": entry_id}
-            await call(client, name, **arguments)
+            if name == "beancount_add_entries":
+                arguments = {key: preview[key] for key in ("text", "digest")}
+            result = await call(client, name, **arguments)
+            if name == "beancount_preview_entries":
+                preview = result
