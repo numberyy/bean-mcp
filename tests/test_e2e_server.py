@@ -12,6 +12,8 @@ import pytest
 from harness import call, call_error, serve, text_of
 from mcp import Client
 
+from bean_mcp.settings import parse_args
+
 pytestmark = pytest.mark.anyio
 
 CHECKING = "SELECT sum(position) WHERE account = 'Assets:EU:Fictbank:Checking'"
@@ -75,12 +77,18 @@ async def test_reload_after_a_change(small_ledger: Path, tmp_path: Path) -> None
 
 async def test_no_bql_flag_removes_the_query_tool(small_ledger: Path) -> None:
     async with serve({"BEANCOUNT_FILE": str(small_ledger)}, ["--no-bql"]) as client:
-        names = {t.name for t in (await client.list_tools()).tools}
+        tools = (await client.list_tools()).tools
+        names = {t.name for t in tools}
         assert "beancount_query" not in names and "beancount_list_accounts" in names
         assert (await call(client, "beancount_describe_ledger"))["bql_enabled"] is False
         assert client.instructions is not None
         assert "BQL" not in client.instructions
         assert "beancount_query" not in client.instructions
+        [describe] = [t for t in tools if t.name == "beancount_describe_ledger"]
+        assert "BQL" not in (describe.description or "")
+        assert describe.input_schema["properties"] == {}
+        uris = {str(r.uri) for r in (await client.list_resources()).resources}
+        assert uris == {"beancount://accounts"}
 
 
 async def test_instructions_name_the_query_tool_when_it_is_on(client: Client) -> None:
@@ -125,6 +133,33 @@ def test_check_exit_codes(small_ledger: Path, tmp_path: Path) -> None:
     error_line = next(line for line in failed.stdout.splitlines() if "failed" in line)
     assert error_line.strip().startswith("invented.beancount:")
     assert str(tmp_path) not in error_line
+
+
+@pytest.mark.parametrize("value", ["abc", "0", "-1", "nan", "inf"])
+@pytest.mark.parametrize("name", ["BEAN_MCP_QUERY_TIMEOUT", "BEAN_MCP_QUERY_MEMORY_MB"])
+def test_a_bad_limit_stops_the_start_with_a_clear_message(
+    name: str, value: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        parse_args([], {name: value})
+    assert f"{value!r} is not a" in capsys.readouterr().err
+
+
+async def test_a_plugin_crash_shows_file_names_not_full_paths(tmp_path: Path) -> None:
+    write(
+        tmp_path / "invented_crash.py",
+        "__plugins__ = ('crash',)\n\n\ndef crash(entries, options):\n"
+        "    raise RuntimeError('an invented crash')\n",
+    )
+    ledger = write(
+        tmp_path / "main.beancount",
+        'option "insert_pythonpath" "TRUE"\nplugin "invented_crash"\n',
+    )
+    async with serve({"BEANCOUNT_FILE": str(ledger)}) as client:
+        [error] = (await call(client, "beancount_check_ledger"))["errors"]
+    assert "an invented crash" in error["message"]
+    assert 'File "loader.py"' in error["message"]
+    assert 'File "/' not in error["message"]
 
 
 def write(path: Path, text: str) -> Path:
@@ -272,6 +307,7 @@ FREE_TEXT = """option "operating_currency" "EUR"
 2024-01-01 open Expenses:Fees EUR
 2024-01-02 * "Shop 4000 1234 5678 9011" "VISA4000123456789011 de89370400440532013000"
   ref: "_DE89370400440532013000"
+  card: 4000123456789011
   Assets:Broker  1 NORDX {5 EUR, "4000 1234 5678 9011"}
   Assets:Cash  -5 EUR
 2024-01-03 note Assets:Cash "Card 4000-1234-5678-9011 replaced"

@@ -11,13 +11,15 @@ this view, so no query, error or column name can reach the original text.
 """
 
 import datetime
+import gc
 import hashlib
 import os
 import re
 import threading
 import time
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from functools import cached_property
@@ -28,6 +30,7 @@ from beancount import loader
 from beancount.core import compare, data
 from beancount.core.amount import Amount
 from beancount.core.prices import PriceMap, build_price_map
+from beancount.plugins import implicit_prices
 
 # git-sync jobs write several files; wait this long after a change is seen.
 SETTLE_SECONDS = 0.3
@@ -116,6 +119,22 @@ class Snapshot:
         return build_price_map(self.entries)
 
     @cached_property
+    def implied_prices(self) -> list[data.Price]:
+        """Prices from postings, as beancount's implicit_prices plugin makes them.
+
+        When the ledger enables that plugin, its prices are already loaded.
+        """
+        field = implicit_prices.METADATA_FIELD
+        loaded = [
+            e for e in self.entries if isinstance(e, data.Price) and field in e.meta
+        ]
+        if loaded:
+            return loaded
+        # The plugin's own errors repeat booking errors that the load reported.
+        entries, _ = implicit_prices.add_implicit_prices(self.entries, self.options)
+        return [e for e in entries if isinstance(e, data.Price) and field in e.meta]
+
+    @cached_property
     def entry_ids(self) -> list[str]:
         """Stable ids: a hash of each entry's content (not line) and an ordinal."""
         seen: Counter[str] = Counter()
@@ -144,7 +163,9 @@ _LONG_NUMBER = re.compile(r"(?<!\d)\d(?:[ -]?\d){11,18}(?!\d)")
 # Fields that hold free text. Only these, and metadata values, are masked:
 # identifiers (accounts, commodities, tags, links, metadata keys) never are,
 # so masking cannot merge accounts or break prices.
-_FREE_TEXT = {"narration", "payee", "comment", "description", "label", "message"}
+_FREE_TEXT = {"narration", "payee", "comment", "description", "label"}
+# A plugin that crashes puts a traceback in its error, with the path of each file.
+_TRACEBACK_FILE = re.compile(r'(?<=File ")/[^"]*/')
 # Values that hold only numbers, dates and commodity codes: nothing to change.
 _NO_TEXT = (Decimal, datetime.date, int, Amount)
 
@@ -193,12 +214,25 @@ class View:
             return self.path(value)
         if name == "meta":
             return self.meta(value)
+        if name == "message" and isinstance(value, str):
+            return self.message(value)
         return self(value, free or name in _FREE_TEXT)
+
+    def message(self, value: str) -> str:
+        return _TRACEBACK_FILE.sub("", self.text(value, free=True))
 
     def meta(self, value: Any) -> Any:
         if not isinstance(value, dict):
             return self(value)
-        return {k: self.field(k, v, free=True) for k, v in value.items()}
+        return {k: self.field(k, self._number(v), free=True) for k, v in value.items()}
+
+    def _number(self, value: Any) -> Any:
+        """A whole number in metadata can be an account number without quotes."""
+        if isinstance(value, Decimal) and value == value.to_integral_value():
+            text = format(value, "f")
+            if self.masked and mask(text) != text:
+                return text
+        return value
 
     def __call__(self, value: Any, free: bool = False) -> Any:
         if isinstance(value, str):
@@ -206,11 +240,10 @@ class View:
         if value is None or isinstance(value, _NO_TEXT):
             return value
         if isinstance(value, tuple) and hasattr(value, "_fields"):  # entry, posting
-            fields = {
-                k: self.field(k, v, free)
-                for k, v in value._asdict().items()  # pyright: ignore[reportAttributeAccessIssue] -- namedtuple checked above
-            }
-            return type(value)(**fields)
+            names = value._fields  # pyright: ignore[reportAttributeAccessIssue] -- namedtuple checked above
+            return type(value)(
+                *[self.field(k, v, free) for k, v in zip(names, value, strict=True)]
+            )
         if isinstance(value, dict):
             return {k: self.field(k, v, free) for k, v in value.items()}
         if isinstance(value, list | tuple | frozenset | set):
@@ -280,6 +313,20 @@ def hash_file(path: str) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+@contextmanager
+def _gc_paused() -> Iterator[None]:
+    """A load only adds objects, so garbage collection finds nothing to free and
+    costs about a sixth of the load time."""
+    enabled = gc.isenabled()
+    gc.disable()
+    try:
+        yield
+    finally:
+        if enabled:
+            gc.enable()
+
+
+@_gc_paused()
 def load_raw(path: Path, extra: str | None = None) -> RawLoad:
     """Load the ledger with Beancount, unchanged; extra is more ledger text,
     read as a second source in memory (its entries are named "<string>").
@@ -316,6 +363,7 @@ def load_raw(path: Path, extra: str | None = None) -> RawLoad:
     )
 
 
+@_gc_paused()
 def load_snapshot(path: Path, masked: bool) -> tuple[Snapshot, list[str]]:
     """Load, check and serve the ledger; also return the paths to watch.
 
@@ -402,9 +450,13 @@ class Ledger:
         return self._snapshot
 
     def _load(self) -> None:
+        """Load and keep the result. The collector leaves the served ledger
+        alone between loads: a pass over a large one stops a call for about
+        half a second."""
         assert self._path is not None
         known = self._watched or [str(self._path)]
         before = _signature(known)
+        gc.unfreeze()
         try:
             snapshot, watched, after = self._load_stable()
         except _Unstable:
@@ -432,6 +484,8 @@ class Ledger:
         else:
             self._snapshot, self._refusal = snapshot, None
             self._watched, self._tried = watched, after
+        gc.collect()
+        gc.freeze()
 
     def _load_stable(self) -> tuple[Snapshot, list[str], str]:
         """Load until no file changed during the load, a few times at most.

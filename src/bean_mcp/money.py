@@ -377,22 +377,6 @@ class Prices(Paged):
     prices: list[PricePoint] = Field(description="Oldest first.")
 
 
-def _implied(snapshot: Snapshot) -> list[data.Price]:
-    """Prices from postings, as beancount's implicit_prices plugin makes them.
-
-    When the ledger enables that plugin, its prices are already loaded.
-    """
-    field = implicit_prices.METADATA_FIELD
-    loaded = [
-        e for e in snapshot.entries if isinstance(e, data.Price) and field in e.meta
-    ]
-    if loaded:
-        return loaded
-    # The plugin's own errors repeat booking errors that the load reported.
-    entries, _ = implicit_prices.add_implicit_prices(snapshot.entries, snapshot.options)
-    return [e for e in entries if isinstance(e, data.Price) and field in e.meta]
-
-
 def get_prices(
     snapshot: Snapshot,
     commodity: str,
@@ -412,7 +396,7 @@ def get_prices(
             if isinstance(e, data.Price) and field not in e.meta
         )
     if source in ("implied", "all"):
-        candidates.extend((price, "implied") for price in _implied(snapshot))
+        candidates.extend((price, "implied") for price in snapshot.implied_prices)
     known = sorted({price.currency for price, _ in candidates})
     if commodity not in known:
         close = difflib.get_close_matches(commodity, known, n=5, cutoff=0.4)
