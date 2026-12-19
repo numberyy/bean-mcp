@@ -15,11 +15,19 @@ from typing import TypeVar
 N = TypeVar("N", int, float)
 
 
-def _flag_env(env: dict[str, str], name: str, default: bool) -> bool:
-    value = env.get(name)
-    if value is None:
-        return default
-    return value.strip().lower() not in ("0", "false", "no", "off", "")
+def _flag_env(
+    parser: argparse.ArgumentParser, env: dict[str, str], name: str, default: bool
+) -> bool:
+    """An on/off variable; empty is the default. Other text stops the start, so
+    a mistake cannot turn writing on or masking off."""
+    value = env.get(name, "").strip().lower()
+    if value in ("1", "true", "yes", "on"):
+        return True
+    if value in ("0", "false", "no", "off"):
+        return False
+    if value:
+        parser.error(f"environment variable {name}: {env[name]!r} is not 1 or 0")
+    return default
 
 
 def _above_zero(kind: type[N]) -> Callable[[str], N]:
@@ -88,20 +96,20 @@ def parse_args(
         "--no-bql",
         dest="bql",
         action="store_false",
-        default=_flag_env(env, "BEAN_MCP_BQL", True),
+        default=_flag_env(parser, env, "BEAN_MCP_BQL", True),
         help="do not register the raw BQL tool",
     )
     parser.add_argument(
         "--no-mask",
         dest="mask",
         action="store_false",
-        default=_flag_env(env, "BEAN_MCP_MASK", True),
+        default=_flag_env(parser, env, "BEAN_MCP_MASK", True),
         help="do not mask account and card numbers",
     )
     parser.add_argument(
         "--write",
         action="store_true",
-        default=_flag_env(env, "BEAN_MCP_WRITE", False),
+        default=_flag_env(parser, env, "BEAN_MCP_WRITE", False),
         help="register the tools that preview and add entries",
     )
     parser.add_argument(

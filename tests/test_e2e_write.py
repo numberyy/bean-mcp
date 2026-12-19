@@ -36,6 +36,19 @@ async def test_write_tools_are_off_by_default(client: Client) -> None:
     assert ADD not in (client.instructions or "")
 
 
+async def test_the_plugin_options_at_rest_keep_the_tools_off(tmp_path: Path) -> None:
+    """What Claude Code sends when the user sets only the ledger."""
+    target, _ = make(tmp_path)
+    env = {
+        "BEANCOUNT_FILE": str(target.parent / "main.beancount"),
+        "BEAN_MCP_WRITE": "false",
+        "BEAN_MCP_WRITE_FILE": "",
+    }
+    async with serve(env) as client:
+        names = {t.name for t in (await client.list_tools()).tools}
+    assert names and not names & {PREVIEW, ADD}
+
+
 async def test_the_add_tool_asks_the_user_and_says_it_writes(tmp_path: Path) -> None:
     target, _ = make(tmp_path)
     async with serve_write(target) as client:

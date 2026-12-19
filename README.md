@@ -1,5 +1,5 @@
 > **Alpha, not announced.** Tool names, argument names and output schemas can
-> still change before 0.1.0.
+> still change before the first stable release.
 
 <!-- mcp-name: io.github.numberyy/bean-mcp -->
 
@@ -9,7 +9,8 @@ An [MCP](https://modelcontextprotocol.io) server for
 [Beancount](https://github.com/beancount/beancount) ledgers. It runs on your
 machine, reads one ledger, and gives an AI client read-only tools: balances,
 reports, transaction search, prices, transfer checks and fenced BQL queries.
-Tools that add entries exist, but they are off by default.
+Two tools can add entries to the ledger. They are off until you
+[turn them on](#add-entries).
 
 ## Try it in one minute
 
@@ -90,7 +91,8 @@ your shell's PATH, so give the full path of `uvx` (`which uvx` prints it):
 
 ## Tools
 
-These tools are read-only. Amounts are decimal strings with a currency, never
+All tools are read-only except `beancount_add_entries`. The last two tools in
+the table are on only with [`--write`](#add-entries). Amounts are decimal strings with a currency, never
 floats. Dates are inclusive. Each result has a structured half and a complete
 markdown copy, because some clients show the model only one of them.
 
@@ -107,18 +109,56 @@ markdown copy, because some clients show the model only one of them.
 | `beancount_find_unmatched_transfers` | Find unmatched transfers: postings to a transfer or clearing account with no partner of the opposite amount within a number of days. BQL cannot do this (no self-join). |
 | `beancount_check_ledger` | Check the ledger: list its load and validation errors (bean-check), with file and line, in pages. |
 | `beancount_query` | Run one read-only BQL query (SELECT, JOURNAL or BALANCES) on the ledger and return its rows. Use the task tools first. Before writing BQL, call beancount_describe_ledger with section "bql": it returns the BQL guide (also the resource beancount://bql-guide) and every table's columns. |
+| `beancount_preview_entries` | Check new entries for the ledger; write nothing. Returns their Beancount text, the balance change per account, existing duplicates, the new ledger errors, and a digest for beancount_add_entries. Entries that cause a new ledger error get no digest and cannot be added. |
+| `beancount_add_entries` | Write previewed entries at the end of the ledger's write file, then check the ledger again; a failed check undoes the write. Takes only the text and digest of a beancount_preview_entries call, and only while the ledger files are unchanged. |
 <!-- tools:end -->
-
-With `--write`, two more tools are on. `beancount_preview_entries` checks new
-entries and writes nothing. `beancount_add_entries` appends the previewed text
-to the one file that `--write-file` names.
 
 Resources, for clients that attach context: `beancount://accounts` (the open
 accounts) and `beancount://bql-guide` (how to write queries).
 
+## Add entries
+
+The tools that add entries are off by default. To turn them on:
+
+1. Make a file in the ledger folder for the new entries, for example
+   `inbox.beancount`.
+2. Include it in your main ledger file: `include "inbox.beancount"`.
+3. Turn writing on and name the file. In Claude Code:
+
+   ```bash
+   claude mcp add beancount -e BEANCOUNT_FILE=/absolute/path/to/main.beancount -e BEAN_MCP_WRITE=1 -e BEAN_MCP_WRITE_FILE=inbox.beancount -- uvx bean-mcp
+   ```
+
+   With the plugin, run `/plugin configure bean-mcp@bean-mcp` and set "Allow
+   adding entries" and "File for new entries". Then restart Claude Code.
+
+An add has two steps. `beancount_preview_entries` writes nothing: it returns the
+exact text, the balance change of each account, entries that already say the
+same, and the new ledger errors. `beancount_add_entries` then appends that text
+to the file, loads the ledger again and undoes the write if something is wrong.
+
+- **What it can add:** transactions, balance assertions, notes, prices and
+  account openings, at most 20 in one call. It cannot change or delete an
+  entry, and it cannot add options, plugins, includes or other lines.
+- **What it refuses:** entries that cause a new ledger error, also an error in
+  another entry, such as a later balance assertion. It also refuses a text that
+  was not previewed, and any text after the ledger files changed.
+- **Who approves:** your client, not this server. Claude Code asks you on each
+  add, also in auto mode, and shows the text (tested with 2.1.353). Without a
+  person, `claude -p` refused the add in our tests, and so did `codex exec` with
+  the approval policy `never`. Check what your client does before you turn
+  writing on.
+- **Limits:** a total price (`@@`) is not supported; give the price per unit.
+  A note cannot hold a double quote or a backslash. Each step loads the whole
+  ledger (about 15 to 20 seconds at 100,000 entries). Save and close the file
+  in your editor first: an editor can write an old copy over a new entry.
+
+The server does not commit to git. Use `git diff` to see what was added.
+
 ## Settings
 
-Each setting has a flag and an environment variable. The flag wins.
+Each setting has a flag and an environment variable. The flag wins. For an
+on/off variable use `1` or `0`; other text stops the start with a message.
 
 | Setting | Flag | Environment variable | Default | Since |
 |---|---|---|---|---|
@@ -158,6 +198,8 @@ Details: [SECURITY.md](SECURITY.md).
   or raise the client's start timeout (Claude Code: `MCP_TIMEOUT`, in
   milliseconds).
 - **"No ledger is set"**: set `BEANCOUNT_FILE` to an absolute path.
+- **"The ledger does not include the write file"**: make the file and add an
+  `include` line for it to the main ledger file.
 - **A large ledger is slow on the first call**: the first call waits for the
   load (about 15 seconds at 100,000 entries). Later calls use the loaded
   ledger until a file changes.

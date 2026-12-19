@@ -3,11 +3,11 @@
 All notable changes to bean-mcp. Versions follow semantic versioning; tool
 names, argument names and output schemas are public API.
 
-## Unreleased
+## 0.2.0a1 (2026-12-19)
 
 - With `--write` and `--write-file`, two tools add entries to one file of the
   ledger: `beancount_preview_entries` and `beancount_add_entries`. They are off
-  by default.
+  by default. The Claude Code plugin has two options for this.
 - A tool call with an unknown argument is refused, and the error names the
   unknown and the allowed arguments; each input schema sets
   `additionalProperties: false`. Before, a misspelled argument was ignored.
@@ -21,7 +21,9 @@ names, argument names and output schemas are public API.
   number in quotes; it is then served as text.
 - The traceback of a ledger plugin that crashes shows file names, not full paths.
 - A query time or memory limit that is not a number above 0 stops the start
-  with a clear message.
+  with a clear message. An on/off variable that is not on or off does too, and
+  an empty one is the default: before, an empty `BEAN_MCP_MASK` turned masking
+  off.
 
 ## 0.1.0a1 (2026-12-17)
 
