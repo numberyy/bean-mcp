@@ -3,6 +3,12 @@
 All notable changes to bean-mcp. Versions follow semantic versioning; tool
 names, argument names and output schemas are public API.
 
+## Unreleased
+
+- Many `beancount_query` calls at once no longer hang. Before, a query could
+  wait for nothing until its time limit and then fail with "The query ran longer
+  than 30 s".
+
 ## 0.2.0a1 (2026-12-19)
 
 - With `--write` and `--write-file`, two tools add entries to one file of the

@@ -14,6 +14,11 @@ MAX_WORKERS children run at once, so parallel calls cannot multiply the
 memory limit; a call that waits for a free worker spends its own time limit.
 The child runs with no garbage collection: it ends after one query, and a
 collection would copy the memory pages of the whole ledger from the server.
+
+A child forked while another thread imports a module would wait for that import
+lock until the time limit if it needs the same module. So the server loads the
+modules of a query at its start, and it never forks during a parse: each parse
+tries to import colorama again, and the child parses too.
 """
 
 import gc
@@ -27,6 +32,7 @@ from multiprocessing.connection import Connection
 from typing import Any
 
 import beanquery
+import beanquery.sources.beancount
 from beanquery import parser
 from beanquery.parser import ast
 
@@ -37,6 +43,7 @@ ALLOWED = (ast.Select, ast.Journal, ast.Balances)
 MAX_BQL_CHARS = 4000
 MAX_WORKERS = 2
 _workers = threading.BoundedSemaphore(MAX_WORKERS)
+_parse_or_fork = threading.Lock()
 
 
 class QueryError(Exception):
@@ -55,7 +62,8 @@ def fence(text: str) -> str:
     if len(text) > MAX_BQL_CHARS:
         raise QueryError(f"bql is longer than {MAX_BQL_CHARS} characters.")
     try:
-        node = parser.parse(text)
+        with _parse_or_fork:
+            node = parser.parse(text)
     except parser.ParseError as exc:
         position = exc.parseinfo.pos
         near = text[position : position + 20]
@@ -177,14 +185,15 @@ def _run_child(
     memory_mb: int,
 ) -> QueryResult:
     context = multiprocessing.get_context("fork")
-    receive, send = context.Pipe(duplex=False)
-    child = context.Process(
-        target=_child,
-        args=(send, snapshot, statement, offset, limit, memory_mb),
-        daemon=True,
-    )
-    child.start()
-    send.close()
+    with _parse_or_fork:
+        receive, send = context.Pipe(duplex=False)
+        child = context.Process(
+            target=_child,
+            args=(send, snapshot, statement, offset, limit, memory_mb),
+            daemon=True,
+        )
+        child.start()
+        send.close()
     try:
         if not receive.poll(max(started + timeout - time.monotonic(), 0)):
             raise QueryError(
