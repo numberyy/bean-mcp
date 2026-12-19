@@ -3,6 +3,14 @@
 All notable changes to bean-mcp. Versions follow semantic versioning; tool
 names, argument names and output schemas are public API.
 
+## Unreleased
+
+- A tool call with an unknown argument is refused, and the error names the
+  unknown and the allowed arguments; each input schema sets
+  `additionalProperties: false`. Before, a misspelled argument was ignored.
+- With `--no-bql`, the server instructions no longer name `beancount_query`
+  or BQL.
+
 ## 0.1.0a1 (2026-12-17)
 
 First alpha. Read-only over stdio. Tool names, argument names and output

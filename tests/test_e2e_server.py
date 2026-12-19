@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from harness import call, call_error, serve, text_of
+from mcp import Client
 
 pytestmark = pytest.mark.anyio
 
@@ -77,6 +78,14 @@ async def test_no_bql_flag_removes_the_query_tool(small_ledger: Path) -> None:
         names = {t.name for t in (await client.list_tools()).tools}
         assert "beancount_query" not in names and "beancount_list_accounts" in names
         assert (await call(client, "beancount_describe_ledger"))["bql_enabled"] is False
+        assert client.instructions is not None
+        assert "BQL" not in client.instructions
+        assert "beancount_query" not in client.instructions
+
+
+async def test_instructions_name_the_query_tool_when_it_is_on(client: Client) -> None:
+    assert client.instructions is not None
+    assert "beancount_query (BQL)" in client.instructions
 
 
 async def test_query_time_limit(small_ledger: Path) -> None:

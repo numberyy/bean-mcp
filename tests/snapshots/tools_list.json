@@ -8,6 +8,7 @@
     },
     "description": "Describe the ledger: title, date span, operating currencies, entry counts, load errors and revision. With section \"bql\", also the BQL tables and columns for beancount_query.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "section": {
           "default": "overview",
@@ -181,6 +182,7 @@
     },
     "description": "List accounts: the account tree with open and close dates and allowed currencies. Filter by prefix (subtree) and date.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "as_of": {
           "anyOf": [
@@ -373,6 +375,7 @@
     },
     "description": "Search transactions by account, payee, narration, date range, amount, tag, link or flag. Returns each match with its postings, file, line and entry_id (for beancount_get_entry), oldest first.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "account": {
           "anyOf": [
@@ -792,6 +795,7 @@
     },
     "description": "Get one entry by entry_id: its full Beancount text, file and line, and for a transaction the balance of each of its accounts just before and after it.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "entry_id": {
           "description": "An entry_id from beancount_search_transactions.",
@@ -959,6 +963,7 @@
     },
     "description": "Get balances of an account or a subtree at a date: units, cost or market value, optionally converted to one currency. Includes a total.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "account": {
           "description": "An account or a parent, such as \"Assets\" or \"Assets:Bank:Checking\".",
@@ -1204,6 +1209,7 @@
     },
     "description": "Report totals for a period: an income statement (income and spending per account) or a balance sheet, by year, quarter or month. Each row sums an account and its subaccounts.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "convert_to": {
           "anyOf": [
@@ -1502,6 +1508,7 @@
     },
     "description": "Get the price history of a commodity, with explicit price directives kept apart from prices implied by postings.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "commodity": {
           "description": "Such as \"VEA\" or \"EUR\".",
@@ -1764,6 +1771,7 @@
     },
     "description": "Find unmatched transfers: postings to a transfer or clearing account with no partner of the opposite amount within a number of days. BQL cannot do this (no self-join).",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "account": {
           "description": "The transfer or clearing account, such as \"Assets:Transfers\".",
@@ -1996,6 +2004,7 @@
     },
     "description": "Check the ledger: list its load and validation errors (bean-check), with file and line, in pages.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "cursor": {
           "anyOf": [
@@ -2154,6 +2163,7 @@
     },
     "description": "Run one read-only BQL query (SELECT, JOURNAL or BALANCES) on the ledger and return its rows. Use the task tools first. Before writing BQL, call beancount_describe_ledger with section \"bql\": it returns the BQL guide (also the resource beancount://bql-guide) and every table's columns.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "bql": {
           "description": "One BQL SELECT, JOURNAL or BALANCES statement.",
