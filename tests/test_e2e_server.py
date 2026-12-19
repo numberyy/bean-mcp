@@ -6,8 +6,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
 
+import anyio
 import pytest
 from harness import call, call_error, serve, text_of
 from mcp import Client
@@ -94,6 +96,15 @@ async def test_no_bql_flag_removes_the_query_tool(small_ledger: Path) -> None:
 async def test_instructions_name_the_query_tool_when_it_is_on(client: Client) -> None:
     assert client.instructions is not None
     assert "beancount_query (BQL)" in client.instructions
+
+
+async def test_many_queries_at_once(small_ledger: Path) -> None:
+    """None may hang: a fork during a parse once left the child on a lock."""
+    env = {"BEANCOUNT_FILE": str(small_ledger), "BEAN_MCP_QUERY_TIMEOUT": "20"}
+    async with serve(env) as client, anyio.create_task_group() as tasks:
+        for number in range(40):
+            bql = ("SELECT count(*)", "BALANCES", "JOURNAL 'Fictbank'")[number % 3]
+            tasks.start_soon(partial(call, client, "beancount_query", bql=bql))
 
 
 async def test_query_time_limit(small_ledger: Path) -> None:

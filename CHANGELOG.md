@@ -3,6 +3,17 @@
 All notable changes to bean-mcp. Versions follow semantic versioning; tool
 names, argument names and output schemas are public API.
 
+## Unreleased
+
+- With `--http` and `--token-file`, the server runs by itself and clients connect
+  over HTTP with a token. This mode is read-only. `--new-token` makes a token.
+- Many `beancount_query` calls at once no longer hang. Before, a query could
+  wait for nothing until its time limit and then fail with "The query ran longer
+  than 30 s".
+- A query process ends at its time limit also if the server was killed.
+- The server no longer logs the error text of a failed call to stderr. That text
+  can contain account names.
+
 ## 0.2.0a1 (2026-12-19)
 
 - With `--write` and `--write-file`, two tools add entries to one file of the

@@ -7,10 +7,13 @@ The README settings table lists the same names; keep the two in step.
 import argparse
 import math
 import os
+import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypeVar
+
+from bean_mcp.tokens import Callers, new_token
 
 N = TypeVar("N", int, float)
 
@@ -46,6 +49,54 @@ def _above_zero(kind: type[N]) -> Callable[[str], N]:
     return parse
 
 
+def _address(text: str) -> tuple[str, int]:
+    """An argparse type: HOST:PORT, with an IPv6 host in square brackets."""
+    match = re.fullmatch(r"(\[[0-9A-Fa-f:.]+\]|[^\s:/\[\]]+):(\d{1,5})", text)
+    if not match or int(match[2]) > 65535:
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not HOST:PORT, for example 127.0.0.1:8321"
+        )
+    return match[1].strip("[]"), int(match[2])
+
+
+def _hosts(text: str) -> list[str]:
+    """An argparse type: host names with commas between them."""
+    hosts = [name.strip().lower() for name in text.split(",") if name.strip()]
+    for host in hosts:
+        if not re.fullmatch(r"[a-z0-9._-]+|\[[0-9a-f:.]+\]", host):
+            raise argparse.ArgumentTypeError(
+                f"{host!r} is not a host name; leave out the scheme, port and path"
+            )
+    return hosts
+
+
+def _callers(text: str) -> Callers:
+    """An argparse type: the path of a token file."""
+    try:
+        return Callers(Path(text))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+class _NewToken(argparse.Action):
+    """Print a new token and exit, as --help does."""
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: object,
+        option_string: str | None = None,
+    ) -> None:
+        try:
+            token, line = new_token(str(values))
+        except ValueError as exc:
+            parser.error(str(exc))
+        print(f"Token for {values}, shown only now:\n\n  {token}\n")
+        print(f"Line for the token file of the server:\n\n  {line}")
+        parser.exit()
+
+
 @dataclass(frozen=True)
 class Settings:
     ledger: str | None = None
@@ -62,6 +113,12 @@ class Settings:
     """BEAN_MCP_QUERY_TIMEOUT: seconds before a BQL query is stopped."""
     query_memory_mb: int = 1024
     """BEAN_MCP_QUERY_MEMORY_MB: memory a BQL query may use above the server's own."""
+    http: tuple[str, int] | None = None
+    """BEAN_MCP_HTTP: serve HTTP on this address and port instead of stdio."""
+    callers: Callers | None = None
+    """BEAN_MCP_TOKEN_FILE: the file with the callers that may use HTTP."""
+    allowed_hosts: list[str] = field(default_factory=list)
+    """BEAN_MCP_ALLOWED_HOSTS: host names in the URL of HTTP clients."""
 
     def ledger_path(self) -> Path:
         """The ledger path, or ValueError with a message for the model."""
@@ -85,7 +142,7 @@ def parse_args(
     """Settings from flags, then environment, then defaults. Also returns --check."""
     env = dict(os.environ) if env is None else env
     parser = argparse.ArgumentParser(
-        prog="bean-mcp", description="MCP server for a Beancount ledger (stdio)."
+        prog="bean-mcp", description="MCP server for a Beancount ledger."
     )
     parser.add_argument(
         "--ledger",
@@ -131,11 +188,47 @@ def parse_args(
         help="memory in MB that a BQL query may use above the server's own",
     )
     parser.add_argument(
+        "--http",
+        type=_address,
+        metavar="HOST:PORT",
+        default=env.get("BEAN_MCP_HTTP") or None,
+        help="serve HTTP on this address instead of stdio; needs --token-file",
+    )
+    parser.add_argument(
+        "--token-file",
+        dest="callers",
+        type=_callers,
+        metavar="PATH",
+        default=env.get("BEAN_MCP_TOKEN_FILE") or None,
+        help="the callers that may use HTTP: the lines that --new-token printed",
+    )
+    parser.add_argument(
+        "--allowed-hosts",
+        type=_hosts,
+        metavar="NAME,NAME",
+        default=env.get("BEAN_MCP_ALLOWED_HOSTS", ""),
+        help="the host names that HTTP clients use in the URL (default: the "
+        "names of this machine's loopback address)",
+    )
+    parser.add_argument(
+        "--new-token",
+        action=_NewToken,
+        metavar="NAME",
+        help="print a new token for one caller and its line for the token file, "
+        "then exit",
+    )
+    parser.add_argument(
         "--check",
         action="store_true",
         help="load the ledger, print the settings and errors, then exit",
     )
     args = parser.parse_args(argv)
+    if args.http and not args.callers:
+        parser.error("--http needs --token-file: there is no HTTP without tokens")
+    if args.http and args.write:
+        parser.error("--http and --write cannot be used together: HTTP is read-only")
+    if (args.callers or args.allowed_hosts) and not args.http:
+        parser.error("--token-file and --allowed-hosts are only for --http")
     settings = Settings(
         ledger=args.ledger or None,
         bql=args.bql,
@@ -144,5 +237,8 @@ def parse_args(
         write_file=args.write_file or None,
         query_timeout=args.query_timeout,
         query_memory_mb=args.query_memory_mb,
+        http=args.http,
+        callers=args.callers,
+        allowed_hosts=args.allowed_hosts,
     )
     return settings, args.check

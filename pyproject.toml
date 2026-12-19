@@ -23,6 +23,8 @@ dependencies = [
   "beanquery>=0.2.0,<0.3",
   "mcp>=2.3,<3",
   "pydantic>=2.12,<3",
+  "starlette>=1,<2",
+  "uvicorn>=0.50,<1",
 ]
 
 [project.scripts]
