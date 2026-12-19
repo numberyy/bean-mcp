@@ -17,8 +17,11 @@ from typing import Annotated, Any, Literal, TypeVar
 from mcp.server import MCPServer
 from mcp.server.mcpserver.context import Context
 from mcp.server.mcpserver.exceptions import ResourceError, ToolError
+from mcp.shared.exceptions import MCPError
 from mcp.types import (
+    INVALID_PARAMS,
     CallToolResult,
+    GetPromptResult,
     InputRequiredResult,
     TextContent,
     ToolAnnotations,
@@ -96,6 +99,15 @@ class StrictServer(MCPServer):
                     f"Allowed: {', '.join(allowed) or 'none'}."
                 )
         return await super().call_tool(name, arguments, context)
+
+    async def get_prompt(
+        self,
+        name: str,
+        arguments: dict[str, Any] | None = None,
+        context: Context[Any, Any] | None = None,
+    ) -> GetPromptResult:
+        """The SDK logs an unknown name as it came, so it could fake log lines."""
+        raise MCPError(code=INVALID_PARAMS, message="This server has no prompts.")
 
 
 Text = Annotated[str | None, Field(max_length=200)]

@@ -77,7 +77,8 @@ loginctl enable-linger   # run it also when you are not logged in
 journalctl --user -u bean-mcp   # one line for each call
 ```
 
-After a change of the token file: `systemctl --user restart bean-mcp`.
+After a change of the token file: `systemctl --user restart bean-mcp`. A stop or a
+restart ends the queries that run.
 
 ## Docker compose
 
@@ -111,8 +112,7 @@ volumes:
 ```
 
 Inside the container the server listens on each address, but `ports` opens it only
-on the machine itself. If a proxy in another container connects to it, remove
-`ports` and set `BEAN_MCP_ALLOWED_HOSTS` to the name that the clients use.
+on the machine itself.
 
 We tested this file with rootless Podman (`podman-compose`), not with Docker.
 
@@ -133,7 +133,8 @@ codex mcp add beancount --url https://bean.example.com/mcp --bearer-token-env-va
 ```
 
 **VS Code**, and Claude Code for one project: `.mcp.json` in the project folder.
-Both read the token from the environment variable, so the file holds no secret.
+Both read the token from the environment variable, so the file holds no secret. We
+tested it with Claude Code; for VS Code it follows the documentation.
 
 ```json
 {

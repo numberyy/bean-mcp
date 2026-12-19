@@ -21,6 +21,8 @@ def test_plugin_pins_the_package_version() -> None:
     assert manifest["version"] == version
     assert server["command"] == "uvx"
     assert server["args"] == [f"bean-mcp=={version}"]
+    recipes = (ROOT / "docs" / "remote.md").read_text()
+    assert set(re.findall(r"bean-mcp@(\S+)", recipes)) == {version}
     assert server["env"] == {
         "BEANCOUNT_FILE": "${user_config.ledger}",
         "BEAN_MCP_WRITE": "${user_config.write}",

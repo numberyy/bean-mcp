@@ -3,6 +3,7 @@
 
 import contextlib
 import json
+import os
 import re
 import signal
 import socket
@@ -179,6 +180,8 @@ async def test_the_log_names_the_caller_and_no_ledger_data(small_ledger: Path) -
         forged = {"name": "x\nlaptop tools/call 'forged' ok", "arguments": {}}
         body = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": forged}
         assert post(server, server.headers("laptop"), body).status_code == 200
+        body = {**body, "method": "prompts/get"}
+        assert "no prompts" in post(server, server.headers("laptop"), body).text
         assert post(server, {"Authorization": "Bearer wrong"}).status_code == 401
         lines = [line.split(" ", 1)[1] for line in server.log().splitlines()]
         everything = server.log()
@@ -212,6 +215,12 @@ async def test_a_failed_call_over_stdio_leaves_no_account_name_in_the_log(
 
 # It runs for years, so only a time limit or a kill ends it.
 ENDLESS = f"SELECT account WHERE '{'a' * 60}b' ~ '^(a+)+$'"
+ENDLESS_CALL = {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "tools/call",
+    "params": {"name": "beancount_query", "arguments": {"bql": ENDLESS}},
+}
 
 
 def query_processes(server: HttpServer) -> list[str]:
@@ -241,18 +250,12 @@ async def until(condition: Callable[[], Any], seconds: float = 15) -> Any:
 async def test_a_stop_during_a_query_leaves_nothing_behind(
     small_ledger: Path, stop: signal.Signals
 ) -> None:
-    body = {
-        "jsonrpc": "2.0",
-        "id": 2,
-        "method": "tools/call",
-        "params": {"name": "beancount_query", "arguments": {"bql": ENDLESS}},
-    }
     with serve_http(small_ledger, ["--query-timeout", "2"]) as server:
         answers: list[httpx2.Response] = []
 
         def ask() -> None:
             with contextlib.suppress(httpx2.TransportError):
-                answers.append(post(server, server.headers(), body))
+                answers.append(post(server, server.headers(), ENDLESS_CALL))
 
         async with anyio.create_task_group() as tasks:
             tasks.start_soon(anyio.to_thread.run_sync, ask)
@@ -266,6 +269,19 @@ async def test_a_stop_during_a_query_leaves_nothing_behind(
             assert not answers
         else:
             assert "ran longer than 2 s" in answers[0].text
+
+
+async def test_a_stop_signal_ends_a_query_process(small_ledger: Path) -> None:
+    """systemd sends it to every process of a service."""
+    with serve_http(small_ledger) as server:
+        async with anyio.create_task_group() as tasks:
+            headers = server.headers()
+            tasks.start_soon(
+                anyio.to_thread.run_sync, post, server, headers, ENDLESS_CALL
+            )
+            [query] = await until(lambda: query_processes(server))
+            os.kill(int(query), signal.SIGTERM)
+            await until(lambda: not runs(query), 5)
 
 
 async def test_a_client_cannot_hold_a_stream_open(http: HttpServer) -> None:
