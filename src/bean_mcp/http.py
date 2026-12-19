@@ -8,6 +8,7 @@ the SDK's bearer middleware is put around its app here.
 import contextlib
 import datetime
 import json
+import math
 import sys
 import time
 from typing import Any
@@ -116,7 +117,11 @@ def build_app(server: MCPServer, callers: Callers, hosts: list[str]) -> Starlett
 
 
 def run(server: MCPServer, settings: Settings) -> None:
-    """Serve until a stop signal; a stop waits for the calls that still run."""
+    """Serve until a stop signal; a stop waits for the calls that still run.
+
+    It waits no longer than a query can take, so a client that never finishes its
+    request cannot block it.
+    """
     assert settings.http is not None and settings.callers is not None
     host, port = settings.http
     config = uvicorn.Config(
@@ -126,6 +131,7 @@ def run(server: MCPServer, settings: Settings) -> None:
         log_level="warning",
         access_log=False,
         proxy_headers=False,
+        timeout_graceful_shutdown=math.ceil(settings.query_timeout) + 1,
         server_header=False,
     )
     bound = config.bind_socket()

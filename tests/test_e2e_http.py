@@ -268,6 +268,38 @@ async def test_a_stop_during_a_query_leaves_nothing_behind(
             assert "ran longer than 2 s" in answers[0].text
 
 
+async def test_a_client_cannot_hold_a_stream_open(http: HttpServer) -> None:
+    async with http.connect() as client:
+        capabilities = client.server_capabilities
+        assert capabilities.tools and not capabilities.tools.list_changed
+        assert capabilities.resources and not capabilities.resources.subscribe
+    version = "2026-07-28"
+    meta = {
+        "io.modelcontextprotocol/protocolVersion": version,
+        "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "0"},
+        "io.modelcontextprotocol/clientCapabilities": {},
+    }
+    method = "subscriptions/listen"
+    params = {"notifications": {"toolsListChanged": True}, "_meta": meta}
+    body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+    headers = {"MCP-Protocol-Version": version, "Mcp-Method": method}
+    answer = post(http, {**http.headers(), **headers}, body)
+    assert answer.status_code == 404
+    assert answer.json()["error"]["message"] == "Method not found"
+
+
+async def test_a_half_sent_request_does_not_block_a_stop(small_ledger: Path) -> None:
+    with serve_http(small_ledger, ["--query-timeout", "1"]) as server:
+        host, port = server.url.removeprefix("http://").split(":")
+        head = {**JSON, **server.headers(), "Host": host, "Content-Length": "500"}
+        lines = ["POST /mcp HTTP/1.1", *(f"{k}: {v}" for k, v in head.items()), "", "{"]
+        with socket.create_connection((host, int(port))) as client:
+            client.sendall("\r\n".join(lines).encode())
+            await anyio.sleep(0.5)
+            server.process.terminate()
+            await until(lambda: server.process.poll() is not None, 10)
+
+
 async def test_health_answers_while_the_ledger_loads(tmp_path: Path) -> None:
     (tmp_path / "invented_wait.py").write_text(
         "import pathlib, time\n"

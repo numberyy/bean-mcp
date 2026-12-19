@@ -637,6 +637,9 @@ def build_server(settings: Settings, ledger: Ledger) -> MCPServer:
         # At INFO the SDK logs the error text of each failed call, with account names.
         log_level="WARNING",
         middleware=[http.log_calls] if settings.http else [],
+        # The tools and resources never change, and over HTTP a client that waits
+        # for a change holds a stream open that blocks the stop of the server.
+        subscriptions=False,
     )
     registered: list[tuple[Callable[..., CallToolResult], str, str]] = [
         (
