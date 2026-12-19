@@ -87,6 +87,19 @@ jobs:
               --protocol-era "$era" --method tools/list \
               uvx --python 3.13 --from dist/bean_mcp-*.whl bean-mcp
           done
+      - name: The same over HTTP, with a token
+        run: |
+          bean="uvx --python 3.13 --from $(echo dist/bean_mcp-*.whl) bean-mcp"
+          $bean --new-token ci > made.txt
+          token=$(sed -n 3p made.txt | xargs)
+          sed -n 7p made.txt | xargs > tokens
+          $bean --http 127.0.0.1:8321 --token-file tokens &
+          curl -sf --retry 50 --retry-delay 1 --retry-connrefused http://127.0.0.1:8321/health
+          for era in legacy modern; do
+            npx -y @modelcontextprotocol/inspector@2.19.0 --cli --strict \
+              --protocol-era "$era" --transport http --method tools/list \
+              --header "Authorization: Bearer $token" http://127.0.0.1:8321/mcp
+          done
 
   # The one required check: it passes only when every job above passed, so
   # job names can change without a change to the branch rules. It reads each

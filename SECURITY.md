@@ -29,7 +29,7 @@ The project is pre-release. Only the latest commit on `main` gets fixes.
 - **The server trusts no header from a proxy.** It ignores `X-Forwarded-*` and identity headers: only the token names the caller.
 - **No browser.** A request with an `Origin` header is refused, and so is a `Host` that is not in `--allowed-hosts`. This stops a web page that tries to reach a server on your machine.
 - **The log has no ledger data.** One line for each call says the time, the caller, the tool, the result (`ok` or `error`), the seconds and the size. It does not have arguments or error texts. A request with an unknown token also writes one line, without the token. An unexpected error in the server itself still logs a traceback, which can contain ledger text.
-- **A stop waits for the calls that run.** A query process ends at its time limit also if the server was killed.
+- **A stop waits for the calls that run,** at most the query time limit plus one second. A query process ends at its time limit also if the server was killed.
 
 ## Writes (`--write`)
 

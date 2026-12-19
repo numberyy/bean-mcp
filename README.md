@@ -159,8 +159,11 @@ The server does not commit to git. Use `git diff` to see what was added.
 
 By default the client starts the server and talks to it over stdio. With
 `--http`, the server runs by itself, and clients connect to it with a token.
-HTTP mode is read-only: it cannot be used together with `--write`. It is new in
-0.3.0.
+HTTP mode is read-only: it cannot be used together with `--write`.
+
+[docs/remote.md](docs/remote.md) shows how to use it from another machine, with
+Caddy, Tailscale, systemd or Docker compose. It also shows the way over SSH, which
+needs no HTTP mode.
 
 1. Make a token for each client. The command prints the token once, and a line
    with its hash:
@@ -184,7 +187,7 @@ HTTP mode is read-only: it cannot be used together with `--write`. It is new in
    ```
 
 - **The server has no TLS.** Keep it on `127.0.0.1`. For other machines, put a
-  proxy with HTTPS in front of it, and give the name that clients use in the URL:
+  proxy with HTTPS in front of it and give the name that clients use in the URL:
   `--allowed-hosts bean.example.com`. These names replace the default ones, so
   add `127.0.0.1` if a client on the same machine uses it. A request for another
   name gets the status 421.

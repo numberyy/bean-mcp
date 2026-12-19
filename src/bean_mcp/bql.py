@@ -130,6 +130,8 @@ def _child(
     memory_mb: int,
 ) -> None:
     signal.setitimer(signal.ITIMER_REAL, timeout + 1)
+    # In HTTP mode the child has a copy of the server's handler, which ends nothing.
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
     gc.disable()
     devnull = os.open(os.devnull, os.O_WRONLY)
     os.dup2(devnull, 1)  # stdout is the MCP stream; the child must never write to it
