@@ -3,10 +3,13 @@
 All notable changes to bean-mcp. Versions follow semantic versioning; tool
 names, argument names and output schemas are public API.
 
-## Unreleased
+## 0.3.0a1 (2026-12-20)
 
 - With `--http` and `--token-file`, the server runs by itself and clients connect
   over HTTP with a token. This mode is read-only. `--new-token` makes a token.
+  `docs/remote.md` has examples for SSH, Caddy, systemd and Docker compose.
+- The server no longer offers notices about changed tools and resources: it never
+  sent one.
 - Many `beancount_query` calls at once no longer hang. Before, a query could
   wait for nothing until its time limit and then fail with "The query ran longer
   than 30 s".
