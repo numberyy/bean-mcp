@@ -9,17 +9,24 @@ connection, so a table that an earlier query made cannot leak into it.
 A query has no cost limit in beanquery (a `balance` column took 43 s and
 5.6 GB at 115k entries, and LIMIT does not bound it). So each query runs in a
 child process forked from the server, which already holds the loaded ledger.
-The child has a memory limit; the parent kills it at the time limit. At most
+The child has a memory limit; the parent kills it at the time limit, and a timer
+ends it a second later if the server itself was killed. At most
 MAX_WORKERS children run at once, so parallel calls cannot multiply the
 memory limit; a call that waits for a free worker spends its own time limit.
 The child runs with no garbage collection: it ends after one query, and a
 collection would copy the memory pages of the whole ledger from the server.
+
+A child forked while another thread imports a module would wait for that import
+lock until the time limit if it needs the same module. So the server loads the
+modules of a query at its start, and it never forks during a parse: each parse
+tries to import colorama again, and the child parses too.
 """
 
 import gc
 import multiprocessing
 import os
 import resource
+import signal
 import threading
 import time
 from dataclasses import dataclass
@@ -27,6 +34,7 @@ from multiprocessing.connection import Connection
 from typing import Any
 
 import beanquery
+import beanquery.sources.beancount
 from beanquery import parser
 from beanquery.parser import ast
 
@@ -37,6 +45,7 @@ ALLOWED = (ast.Select, ast.Journal, ast.Balances)
 MAX_BQL_CHARS = 4000
 MAX_WORKERS = 2
 _workers = threading.BoundedSemaphore(MAX_WORKERS)
+_parse_or_fork = threading.Lock()
 
 
 class QueryError(Exception):
@@ -55,7 +64,8 @@ def fence(text: str) -> str:
     if len(text) > MAX_BQL_CHARS:
         raise QueryError(f"bql is longer than {MAX_BQL_CHARS} characters.")
     try:
-        node = parser.parse(text)
+        with _parse_or_fork:
+            node = parser.parse(text)
     except parser.ParseError as exc:
         position = exc.parseinfo.pos
         near = text[position : position + 20]
@@ -116,8 +126,10 @@ def _child(
     statement: str,
     offset: int,
     limit: int,
+    timeout: float,
     memory_mb: int,
 ) -> None:
+    signal.setitimer(signal.ITIMER_REAL, timeout + 1)
     gc.disable()
     devnull = os.open(os.devnull, os.O_WRONLY)
     os.dup2(devnull, 1)  # stdout is the MCP stream; the child must never write to it
@@ -177,14 +189,15 @@ def _run_child(
     memory_mb: int,
 ) -> QueryResult:
     context = multiprocessing.get_context("fork")
-    receive, send = context.Pipe(duplex=False)
-    child = context.Process(
-        target=_child,
-        args=(send, snapshot, statement, offset, limit, memory_mb),
-        daemon=True,
-    )
-    child.start()
-    send.close()
+    with _parse_or_fork:
+        receive, send = context.Pipe(duplex=False)
+        child = context.Process(
+            target=_child,
+            args=(send, snapshot, statement, offset, limit, timeout, memory_mb),
+            daemon=True,
+        )
+        child.start()
+        send.close()
     try:
         if not receive.poll(max(started + timeout - time.monotonic(), 0)):
             raise QueryError(

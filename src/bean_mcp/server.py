@@ -26,7 +26,7 @@ from mcp.types import (
 from mcp.types import Tool as MCPTool
 from pydantic import Field
 
-from bean_mcp import money, tasks
+from bean_mcp import http, money, tasks
 from bean_mcp.entries import Entries, WriteRefused
 from bean_mcp.ledger import Ledger, LedgerUnavailable, Snapshot
 from bean_mcp.serialize import escape_md, fenced, table
@@ -630,10 +630,13 @@ def build_server(settings: Settings, ledger: Ledger) -> MCPServer:
     tools = Tools(settings, ledger)
     server = StrictServer(
         "bean-mcp",
-        title="Beancount (local ledger)",
-        description="Read-first access to a local Beancount ledger.",
+        title="Beancount ledger",
+        description="Read-first access to one Beancount ledger.",
         instructions=instructions(settings),
         version=version("bean-mcp"),
+        # At INFO the SDK logs the error text of each failed call, with account names.
+        log_level="WARNING",
+        middleware=[http.log_calls] if settings.http else [],
     )
     registered: list[tuple[Callable[..., CallToolResult], str, str]] = [
         (
@@ -713,7 +716,11 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(run_check(settings))
     ledger = make_ledger(settings)
     ledger.start()
-    build_server(settings, ledger).run("stdio")
+    server = build_server(settings, ledger)
+    if settings.http:
+        http.run(server, settings)
+    else:
+        server.run("stdio")
 
 
 def run_check(settings: Settings) -> int:
