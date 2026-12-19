@@ -7,7 +7,8 @@ names, argument names and output schemas are public API.
 
 - With `--http` and `--token-file`, the server runs by itself and clients connect
   over HTTP with a token. This mode is read-only. `--new-token` makes a token.
-  `docs/remote.md` has examples for SSH, Caddy, systemd and Docker compose.
+  `docs/remote.md` has examples for SSH, Caddy, Tailscale, systemd and Docker
+  compose.
 - The server no longer offers notices about changed tools and resources: it never
   sent one.
 - Many `beancount_query` calls at once no longer hang. Before, a query could

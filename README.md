@@ -162,8 +162,8 @@ By default the client starts the server and talks to it over stdio. With
 HTTP mode is read-only: it cannot be used together with `--write`.
 
 [docs/remote.md](docs/remote.md) shows how to use it from another machine, with
-Caddy, systemd or Docker compose. It also shows the way over SSH, which needs no
-HTTP mode.
+Caddy, Tailscale, systemd or Docker compose. It also shows the way over SSH, which
+needs no HTTP mode.
 
 1. Make a token for each client. The command prints the token once, and a line
    with its hash:

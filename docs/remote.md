@@ -4,9 +4,9 @@ The ledger and the server stay on one machine, here called the server. The AI
 client runs on another one. There are two ways:
 
 - [SSH](#ssh): the simplest way for one person who can already log in with SSH.
-- HTTP with a token: behind [Caddy](#https-with-caddy) or another HTTPS proxy. To
-  keep the server running, use [systemd](#keep-it-running-with-systemd) or
-  [Docker compose](#docker-compose).
+- HTTP with a token: behind [Caddy](#https-with-caddy) or another HTTPS proxy, or
+  in your [Tailscale](#tailscale) network. To keep the server running, use
+  [systemd](#keep-it-running-with-systemd) or [Docker compose](#docker-compose).
 
 Everything that a tool returns goes to the AI client and to its model provider.
 [SECURITY.md](../SECURITY.md#http---http) says what a token can do.
@@ -45,6 +45,27 @@ bean.example.com {
 
 Another proxy works too if it keeps the `Host` header. If it does not, the server
 answers with the status 421.
+
+## Tailscale
+
+[Tailscale Serve](https://tailscale.com/kb/1312/serve) does the HTTPS for the
+devices in your tailnet. Start the server with the full name of the machine in the
+tailnet:
+
+```bash
+uvx bean-mcp --ledger /home/alice/ledger/main.beancount --http 127.0.0.1:8321 --token-file /home/alice/bean-mcp-tokens --allowed-hosts ledger-host.example.ts.net
+```
+
+```bash
+tailscale serve --bg 8321
+```
+
+- Clients use `https://ledger-host.example.ts.net/mcp` and still need a token. The
+  server does not read the names of users that Tailscale sends.
+- If the machine already uses port 443, take another one:
+  `tailscale serve --bg --https=8443 8321`. Clients then use port 8443.
+- The certificate puts the name of the machine in a public list.
+- `tailscale serve --https=443 off` turns it off.
 
 ## Keep it running with systemd
 
