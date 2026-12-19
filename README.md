@@ -155,6 +155,48 @@ to the file, loads the ledger again and undoes the write if something is wrong.
 
 The server does not commit to git. Use `git diff` to see what was added.
 
+## Use it over HTTP
+
+By default the client starts the server and talks to it over stdio. With
+`--http`, the server runs by itself, and clients connect to it with a token.
+HTTP mode is read-only: it cannot be used together with `--write`. It is new in
+0.3.0.
+
+1. Make a token for each client. The command prints the token once, and a line
+   with its hash:
+
+   ```bash
+   uvx bean-mcp --new-token laptop
+   ```
+
+2. Put the line in a file, for example `tokens`. The file has one line for each
+   client. To remove a client, delete its line and start the server again.
+3. Start the server:
+
+   ```bash
+   uvx bean-mcp --ledger /absolute/path/to/main.beancount --http 127.0.0.1:8321 --token-file tokens
+   ```
+
+4. Add it to the client. In Claude Code:
+
+   ```bash
+   claude mcp add --transport http beancount http://127.0.0.1:8321/mcp --header "Authorization: Bearer THE_TOKEN"
+   ```
+
+- **The server has no TLS.** Keep it on `127.0.0.1`. For other machines, put a
+  proxy with HTTPS in front of it, and give the name that clients use in the URL:
+  `--allowed-hosts bean.example.com`. These names replace the default ones, so
+  add `127.0.0.1` if a client on the same machine uses it. A request for another
+  name gets the status 421.
+- **A token gives the whole ledger** to the client that has it. There are no
+  tokens for a part of the ledger.
+- **Web pages cannot use it.** The server refuses a request from a page in a
+  browser.
+- `GET /health` answers `ok` without a token, also while the ledger loads.
+- The server writes one line to stderr for each call: the time, the client, the
+  tool, `ok` or `error`, the seconds and the size of the result. It has no
+  arguments and no ledger data.
+
 ## Settings
 
 Each setting has a flag and an environment variable. The flag wins. For an
@@ -169,14 +211,18 @@ on/off variable use `1` or `0`; other text stops the start with a message.
 | File that gets new entries: included by the ledger, not the main file | `--write-file PATH` | `BEAN_MCP_WRITE_FILE` | none | 0.2.0 |
 | Time limit of one BQL query, seconds | `--query-timeout` | `BEAN_MCP_QUERY_TIMEOUT` | 30 | 0.1.0 |
 | Memory of one BQL query, MB (Linux) | `--query-memory-mb` | `BEAN_MCP_QUERY_MEMORY_MB` | 1024 | 0.1.0 |
+| Serve HTTP on this address instead of stdio | `--http HOST:PORT` | `BEAN_MCP_HTTP` | off | 0.3.0 |
+| File with the clients that may use HTTP | `--token-file PATH` | `BEAN_MCP_TOKEN_FILE` | none | 0.3.0 |
+| Host names in the URL of HTTP clients, with commas | `--allowed-hosts NAMES` | `BEAN_MCP_ALLOWED_HOSTS` | `127.0.0.1`, `localhost`, `[::1]` | 0.3.0 |
+| Print a new token for one client and exit | `--new-token NAME` | | | 0.3.0 |
 | Check the ledger and exit | `--check` | | | 0.1.0 |
 
 ## Privacy
 
 - The server reads the ledger file and the files it includes. It refuses to
-  serve a ledger that includes a file outside the ledger's folder. It opens no
-  network connection itself; plugins named in your ledger run as code when
-  Beancount loads it.
+  serve a ledger that includes a file outside the ledger's folder. It connects
+  to nothing, and it listens on the network only with `--http`. Plugins named in
+  your ledger run as code when Beancount loads it.
 - Everything a tool returns goes to your AI client and to the model provider
   that the client uses.
 - IBANs and long card or account numbers in free text (payee, narration,

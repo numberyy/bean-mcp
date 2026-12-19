@@ -9,7 +9,8 @@ connection, so a table that an earlier query made cannot leak into it.
 A query has no cost limit in beanquery (a `balance` column took 43 s and
 5.6 GB at 115k entries, and LIMIT does not bound it). So each query runs in a
 child process forked from the server, which already holds the loaded ledger.
-The child has a memory limit; the parent kills it at the time limit. At most
+The child has a memory limit; the parent kills it at the time limit, and a timer
+ends it a second later if the server itself was killed. At most
 MAX_WORKERS children run at once, so parallel calls cannot multiply the
 memory limit; a call that waits for a free worker spends its own time limit.
 The child runs with no garbage collection: it ends after one query, and a
@@ -25,6 +26,7 @@ import gc
 import multiprocessing
 import os
 import resource
+import signal
 import threading
 import time
 from dataclasses import dataclass
@@ -124,8 +126,10 @@ def _child(
     statement: str,
     offset: int,
     limit: int,
+    timeout: float,
     memory_mb: int,
 ) -> None:
+    signal.setitimer(signal.ITIMER_REAL, timeout + 1)
     gc.disable()
     devnull = os.open(os.devnull, os.O_WRONLY)
     os.dup2(devnull, 1)  # stdout is the MCP stream; the child must never write to it
@@ -189,7 +193,7 @@ def _run_child(
         receive, send = context.Pipe(duplex=False)
         child = context.Process(
             target=_child,
-            args=(send, snapshot, statement, offset, limit, memory_mb),
+            args=(send, snapshot, statement, offset, limit, timeout, memory_mb),
             daemon=True,
         )
         child.start()

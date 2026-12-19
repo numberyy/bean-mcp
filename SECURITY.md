@@ -17,7 +17,19 @@ The project is pre-release. Only the latest commit on `main` gets fixes.
 - **Fixed ledger path.** The ledger path comes from configuration. No tool takes a file path, the write tools included. The server refuses a ledger whose entries come from a file outside the folder of the main ledger file, also through an encrypted include. Beancount reads included files before this check, so the check stops the data from being served, not from being read.
 - **BQL is fenced.** The query tool accepts one SELECT, JOURNAL or BALANCES statement, on a new connection for each call. Each query runs in a child process with a time limit and, on Linux, a memory limit. At most two query processes run at the same time.
 - **Task tools have bounded work.** The other tools run in the server process, without the query worker's limits. They take no patterns (text filters are plain substrings), each page stops at a size limit, and CI times each tool on a ledger of about 111,000 entries.
-- **No network out.** The server makes no network calls and sends no telemetry.
+- **No network out.** The server makes no network calls and sends no telemetry. It listens on the network only with `--http`; see "HTTP".
+
+## HTTP (`--http`)
+
+- **Each request needs a token.** Without a known token, the answer is 401, and the server does not read the body. Only `/health` needs none, and it says only `ok`.
+- **The token file holds hashes, not tokens.** `--new-token` makes a token from 32 random bytes and prints it once. The file has a name and the SHA-256 of the token. The server reads the file at its start, so a deleted line works until the next start.
+- **A token gives the whole ledger, with no limit on the number of calls.** There are no scopes and no expiry. Who has a token can read every entry, and can keep the server busy. At most two queries run at the same time, also for many callers.
+- **Read-only.** The start is refused if `--http` and `--write` are both on.
+- **No TLS.** On a plain network, others can read the token and the ledger. Keep the server on a loopback address behind a proxy with HTTPS.
+- **The server trusts no header from a proxy.** It ignores `X-Forwarded-*` and identity headers: only the token names the caller.
+- **No browser.** A request with an `Origin` header is refused, and so is a `Host` that is not in `--allowed-hosts`. This stops a web page that tries to reach a server on your machine.
+- **The log has no ledger data.** One line for each call says the time, the caller, the tool, the result (`ok` or `error`), the seconds and the size. It does not have arguments or error texts. A request with an unknown token also writes one line, without the token. An unexpected error in the server itself still logs a traceback, which can contain ledger text.
+- **A stop waits for the calls that run.** A query process ends at its time limit also if the server was killed.
 
 ## Writes (`--write`)
 
