@@ -9,7 +9,16 @@ names, argument names and output schemas are public API.
   unknown and the allowed arguments; each input schema sets
   `additionalProperties: false`. Before, a misspelled argument was ignored.
 - With `--no-bql`, the server instructions no longer name `beancount_query`
-  or BQL.
+  or BQL, `beancount_describe_ledger` takes no `section`, and the BQL guide
+  is not a resource.
+- Faster on a large ledger (111,000 entries): the load, BQL queries and
+  `beancount_get_prices`. Garbage collection no longer stops a call for more
+  than half a second.
+- A long whole number in metadata without quotes is masked like the same
+  number in quotes; it is then served as text.
+- The traceback of a ledger plugin that crashes shows file names, not full paths.
+- A query time or memory limit that is not a number above 0 stops the start
+  with a clear message.
 
 ## 0.1.0a1 (2026-12-17)
 

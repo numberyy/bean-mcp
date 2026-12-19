@@ -12,8 +12,11 @@ child process forked from the server, which already holds the loaded ledger.
 The child has a memory limit; the parent kills it at the time limit. At most
 MAX_WORKERS children run at once, so parallel calls cannot multiply the
 memory limit; a call that waits for a free worker spends its own time limit.
+The child runs with no garbage collection: it ends after one query, and a
+collection would copy the memory pages of the whole ledger from the server.
 """
 
+import gc
 import multiprocessing
 import os
 import resource
@@ -115,6 +118,7 @@ def _child(
     limit: int,
     memory_mb: int,
 ) -> None:
+    gc.disable()
     devnull = os.open(os.devnull, os.O_WRONLY)
     os.dup2(devnull, 1)  # stdout is the MCP stream; the child must never write to it
     try:

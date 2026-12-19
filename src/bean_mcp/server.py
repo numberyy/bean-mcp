@@ -158,6 +158,15 @@ class Tools:
         ] = "overview",
     ) -> Annotated[CallToolResult, tasks.Description]:
         """Describe the ledger: title, date span, operating currencies, entry counts, load errors and revision. With section "bql", also the BQL tables and columns for beancount_query."""  # noqa: E501 -- tool descriptions stay on one line
+        return self._describe(section)
+
+    def describe_ledger_without_bql(
+        self,
+    ) -> Annotated[CallToolResult, tasks.Description]:
+        """Describe the ledger: title, date span, operating currencies, entry counts, load errors and revision."""  # noqa: E501 -- tool descriptions stay on one line
+        return self._describe("overview")
+
+    def _describe(self, section: Literal["overview", "bql"]) -> CallToolResult:
         d = tasks.describe(self.snapshot(), self.settings, section)
         rows: list[list[object]] = [
             ["Title", d.title],
@@ -548,7 +557,13 @@ def build_server(settings: Settings, ledger: Ledger) -> MCPServer:
         version=version("bean-mcp"),
     )
     registered: list[tuple[Callable[..., CallToolResult], str, str]] = [
-        (tools.describe_ledger, "beancount_describe_ledger", "Describe the ledger"),
+        (
+            tools.describe_ledger
+            if settings.bql
+            else tools.describe_ledger_without_bql,
+            "beancount_describe_ledger",
+            "Describe the ledger",
+        ),
         (tools.list_accounts, "beancount_list_accounts", "List accounts"),
         (
             tools.search_transactions,
@@ -586,15 +601,17 @@ def build_server(settings: Settings, ledger: Ledger) -> MCPServer:
         except LedgerUnavailable as exc:
             raise ResourceError(str(exc)) from None
 
-    @server.resource(
-        "beancount://bql-guide",
-        name="bql-guide",
-        title="BQL guide",
-        description="How to write queries for beancount_query.",
-        mime_type="text/markdown",
-    )
-    def bql_guide() -> str:
-        return tasks.BQL_GUIDE
+    if settings.bql:
+
+        @server.resource(
+            "beancount://bql-guide",
+            name="bql-guide",
+            title="BQL guide",
+            description="How to write queries for beancount_query.",
+            mime_type="text/markdown",
+        )
+        def bql_guide() -> str:
+            return tasks.BQL_GUIDE
 
     return server
 

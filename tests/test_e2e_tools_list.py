@@ -69,7 +69,7 @@ async def test_every_tool_is_read_only_with_an_output_schema(client: Client) -> 
 # One successful end-to-end call for each tool, on the small fixture. A new
 # tool fails the test below until it has an entry here.
 CALLS: dict[str, dict[str, Any]] = {
-    "beancount_describe_ledger": {"section": "bql"},
+    "beancount_describe_ledger": {},
     "beancount_list_accounts": {"prefix": "Assets:US"},
     "beancount_search_transactions": {"payee": "Fictbroker", "narration": "Sell"},
     "beancount_get_entry": {},  # its entry_id comes from the search above

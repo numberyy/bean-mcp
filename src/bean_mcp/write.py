@@ -207,7 +207,7 @@ class Writer:
                 if r.filename == _IN_MEMORY
                 else view.path(r.filename),
                 line=r.lineno,
-                message=view.text(r.message, free=True),
+                message=view.message(r.message),
             )
             for r in added
         ]

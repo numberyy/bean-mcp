@@ -5,9 +5,14 @@ The README settings table lists the same names; keep the two in step.
 """
 
 import argparse
+import math
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeVar
+
+N = TypeVar("N", int, float)
 
 
 def _flag_env(env: dict[str, str], name: str, default: bool) -> bool:
@@ -15,6 +20,22 @@ def _flag_env(env: dict[str, str], name: str, default: bool) -> bool:
     if value is None:
         return default
     return value.strip().lower() not in ("0", "false", "no", "off", "")
+
+
+def _above_zero(kind: type[N]) -> Callable[[str], N]:
+    """An argparse type, also for the text of an environment variable."""
+
+    def parse(text: str) -> N:
+        try:
+            value = kind(text)
+        except ValueError:
+            value = kind(0)
+        if not 0 < value < math.inf:
+            name = "a whole number" if kind is int else "a number"
+            raise argparse.ArgumentTypeError(f"{text!r} is not {name} above 0")
+        return value
+
+    return parse
 
 
 @dataclass(frozen=True)
@@ -75,14 +96,14 @@ def parse_args(
     )
     parser.add_argument(
         "--query-timeout",
-        type=float,
-        default=float(env.get("BEAN_MCP_QUERY_TIMEOUT", "30")),
+        type=_above_zero(float),
+        default=env.get("BEAN_MCP_QUERY_TIMEOUT", "30"),
         help="seconds before a BQL query is stopped",
     )
     parser.add_argument(
         "--query-memory-mb",
-        type=int,
-        default=int(env.get("BEAN_MCP_QUERY_MEMORY_MB", "1024")),
+        type=_above_zero(int),
+        default=env.get("BEAN_MCP_QUERY_MEMORY_MB", "1024"),
         help="memory in MB that a BQL query may use above the server's own",
     )
     parser.add_argument(
