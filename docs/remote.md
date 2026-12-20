@@ -169,4 +169,15 @@ tested it with Claude Code; for VS Code it follows the documentation.
 }
 ```
 
+**claude.ai.** Anthropic's cloud makes the connection, not your computer. So the
+server needs a public HTTPS address on port 443; an address on a tailnet or a
+home network does not work. Anyone can then reach the server, and the token is
+its only protection.
+
+1. On <https://claude.ai/customize/connectors>, add a custom connector with the
+   URL `https://bean.example.com/mcp`.
+2. As the sign-in method, choose "API key". Paste the token without the word
+   `Bearer`.
+3. Under "Send as", choose "Authorization: Bearer".
+
 To see if the server runs: `curl https://bean.example.com/health` answers `ok`.
