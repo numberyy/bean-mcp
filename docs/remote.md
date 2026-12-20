@@ -78,7 +78,7 @@ folder.
 Description=bean-mcp over HTTP
 
 [Service]
-ExecStart=%h/.local/bin/uvx bean-mcp@0.3.0a1 --ledger %h/ledger/main.beancount --http 127.0.0.1:8321 --token-file %h/bean-mcp-tokens
+ExecStart=%h/.local/bin/uvx bean-mcp@0.4.0a1 --ledger %h/ledger/main.beancount --http 127.0.0.1:8321 --token-file %h/bean-mcp-tokens
 Restart=on-failure
 # uvx ends with 143 after a normal stop.
 SuccessExitStatus=143
@@ -111,7 +111,7 @@ folder read-only. Save it as `compose.yaml` next to the file `tokens`:
 services:
   bean-mcp:
     image: ghcr.io/astral-sh/uv:python3.13-trixie-slim
-    command: uvx bean-mcp@0.3.0a1
+    command: uvx bean-mcp@0.4.0a1
     environment:
       BEANCOUNT_FILE: /ledger/main.beancount
       BEAN_MCP_HTTP: 0.0.0.0:8321

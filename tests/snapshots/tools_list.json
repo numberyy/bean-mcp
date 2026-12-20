@@ -6,19 +6,15 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Describe the ledger: title, date span, operating currencies, entry counts, load errors and revision. With section \"bql\", also the BQL tables and columns for beancount_query.",
+    "description": "Describe the ledger: title, date span, operating currencies, entry counts, load errors and revision. With include_bql, also the BQL guide, tables and columns for beancount_query.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
-        "section": {
-          "default": "overview",
-          "description": "\"bql\" adds the BQL tables and their columns.",
-          "enum": [
-            "overview",
-            "bql"
-          ],
-          "title": "Section",
-          "type": "string"
+        "include_bql": {
+          "default": false,
+          "description": "Also return the BQL guide, tables and columns.",
+          "title": "Include Bql",
+          "type": "boolean"
         }
       },
       "title": "describe_ledgerArguments",
@@ -67,7 +63,7 @@
             }
           ],
           "default": null,
-          "description": "Only when section is \"bql\": how to write BQL.",
+          "description": "Only with include_bql: how to write BQL.",
           "title": "Bql Guide"
         },
         "bql_tables": {
@@ -83,7 +79,7 @@
             }
           ],
           "default": null,
-          "description": "Only when section is \"bql\". Query a table with SELECT ... FROM #name; with no FROM, a query reads #postings.",
+          "description": "Only with include_bql. Query a table with SELECT ... FROM #name; with no FROM, a query reads #postings.",
           "title": "Bql Tables"
         },
         "entry_counts": {
@@ -180,10 +176,24 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "List accounts: the account tree with open and close dates and allowed currencies. Filter by prefix (subtree) and date.",
+    "description": "List accounts: the account tree with open and close dates and allowed currencies. Filter by account (with its subaccounts) and date.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "account": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only this account and its subaccounts, such as \"Expenses:Food\".",
+          "title": "Account"
+        },
         "as_of": {
           "anyOf": [
             {
@@ -225,20 +235,6 @@
           "minimum": 1,
           "title": "Limit",
           "type": "integer"
-        },
-        "prefix": {
-          "anyOf": [
-            {
-              "maxLength": 200,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Only this account and its subaccounts, such as \"Expenses:Food\".",
-          "title": "Prefix"
         }
       },
       "title": "list_accountsArguments",
@@ -1553,7 +1549,7 @@
           "title": "Limit",
           "type": "integer"
         },
-        "quote": {
+        "quote_currency": {
           "anyOf": [
             {
               "maxLength": 24,
@@ -1566,7 +1562,7 @@
           ],
           "default": null,
           "description": "Only prices in this currency.",
-          "title": "Quote"
+          "title": "Quote Currency"
         },
         "source": {
           "default": "all",
@@ -1774,7 +1770,7 @@
       "additionalProperties": false,
       "properties": {
         "account": {
-          "description": "The transfer or clearing account, such as \"Assets:Transfers\".",
+          "description": "One transfer or clearing account, such as \"Assets:Transfers\"; its subaccounts are not searched.",
           "maxLength": 200,
           "title": "Account",
           "type": "string"
@@ -2161,7 +2157,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Run one read-only BQL query (SELECT, JOURNAL or BALANCES) on the ledger and return its rows. Use the task tools first. Before writing BQL, call beancount_describe_ledger with section \"bql\": it returns the BQL guide (also the resource beancount://bql-guide) and every table's columns.",
+    "description": "Run one read-only BQL query (SELECT, JOURNAL or BALANCES) on the ledger and return its rows. Use the task tools first. Before writing BQL, call beancount_describe_ledger with include_bql: it returns the BQL guide (also the resource beancount://bql-guide) and every table's columns.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

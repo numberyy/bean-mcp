@@ -14,7 +14,7 @@ pytestmark = pytest.mark.anyio
 
 
 async def test_list_accounts_in_a_subtree(client: Client) -> None:
-    r = await call(client, "beancount_list_accounts", prefix="Assets:EU:Fictbank")
+    r = await call(client, "beancount_list_accounts", account="Assets:EU:Fictbank")
     assert r["accounts"] == [
         {
             "account": f"Assets:EU:Fictbank:{name}",
@@ -24,14 +24,14 @@ async def test_list_accounts_in_a_subtree(client: Client) -> None:
         }
         for name in ("Checking", "Savings")
     ]
-    text = await call_text(client, "beancount_list_accounts", prefix="Assets:EU")
+    text = await call_text(client, "beancount_list_accounts", account="Assets:EU")
     assert "| Assets:EU:Fictbroker:NORDX | 2024-01-01 |  | NORDX |" in text
 
 
 async def test_closed_accounts_and_inclusive_dates(client: Client) -> None:
     async def names(**arguments: object) -> list[str]:
         r = await call(
-            client, "beancount_list_accounts", prefix="Assets:UK", **arguments
+            client, "beancount_list_accounts", account="Assets:UK", **arguments
         )
         return [a["account"] for a in r["accounts"]]
 
@@ -43,43 +43,45 @@ async def test_closed_accounts_and_inclusive_dates(client: Client) -> None:
     assert await names(as_of="2023-12-31", include_closed=True) == []
 
 
-async def test_unknown_prefix_names_the_closest_accounts(client: Client) -> None:
+async def test_unknown_account_names_the_closest_accounts(client: Client) -> None:
     error = await call_error(
-        client, "beancount_list_accounts", prefix="Assets:EU:Fictbnk:Checking"
+        client, "beancount_list_accounts", account="Assets:EU:Fictbnk:Checking"
     )
-    assert 'prefix "Assets:EU:Fictbnk:Checking" matches no account' in error
+    assert 'account "Assets:EU:Fictbnk:Checking" matches no account' in error
     assert '"Assets:EU:Fictbank:Checking"' in error
-    assert 'beancount_list_accounts(prefix="Assets")' in error
+    assert 'beancount_list_accounts(account="Assets")' in error
+    error = await call_error(client, "beancount_list_accounts", account="Ass")
+    assert "Call beancount_list_accounts()." in error
 
 
 async def test_list_accounts_pages_with_cursor(client: Client) -> None:
-    everything = await call(client, "beancount_list_accounts", prefix="Assets")
-    first = await call(client, "beancount_list_accounts", prefix="Assets", limit=3)
+    everything = await call(client, "beancount_list_accounts", account="Assets")
+    first = await call(client, "beancount_list_accounts", account="Assets", limit=3)
     assert first["truncated"] is True and len(first["accounts"]) == 3
     rest = await call(
         client,
         "beancount_list_accounts",
-        prefix="Assets",
+        account="Assets",
         cursor=first["next_cursor"],
     )
     assert first["accounts"] + rest["accounts"] == everything["accounts"]
     error = await call_error(
-        client, "beancount_list_accounts", prefix="Income", cursor=first["next_cursor"]
+        client, "beancount_list_accounts", account="Income", cursor=first["next_cursor"]
     )
     assert "other arguments" in error
 
 
 async def test_an_input_over_its_limit_names_the_parameter(client: Client) -> None:
-    error = await call_error(client, "beancount_list_accounts", prefix="A" * 201)
-    assert "prefix" in error and "200" in error
+    error = await call_error(client, "beancount_list_accounts", account="A" * 201)
+    assert "\naccount\n" in error and "200" in error
 
 
 async def test_an_unknown_argument_is_refused_with_the_allowed_names(
     client: Client,
 ) -> None:
-    error = await call_error(client, "beancount_list_accounts", prefx="Assets:US")
-    assert "Unknown argument(s) for beancount_list_accounts: prefx." in error
-    assert "Allowed: " in error and "prefix" in error
+    error = await call_error(client, "beancount_list_accounts", acount="Assets:US")
+    assert "Unknown argument(s) for beancount_list_accounts: acount." in error
+    assert "Allowed: account, as_of, cursor, include_closed, limit." in error
 
 
 async def test_check_ledger_without_errors(client: Client) -> None:

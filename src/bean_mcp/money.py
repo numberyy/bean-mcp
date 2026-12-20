@@ -105,10 +105,10 @@ def _last_date(snapshot: Snapshot) -> datetime.date:
     return max((e.date for e in snapshot.entries), default=datetime.date.today())
 
 
-def _check_account(snapshot: Snapshot, account: str, parameter: str) -> None:
+def _check_account(snapshot: Snapshot, account: str) -> None:
     opens = account_opens(snapshot)
     if not any(in_subtree(name, account) for name in opens):
-        raise unknown_account(opens, account, parameter)
+        raise unknown_account(opens, account)
 
 
 # -- beancount_get_balances ---------------------------------------------------------
@@ -136,7 +136,7 @@ def get_balances(
     limit: int,
     cursor: str | None,
 ) -> Balances:
-    _check_account(snapshot, account, "account")
+    _check_account(snapshot, account)
     date = as_of or _last_date(snapshot)
     balances: dict[str, Inventory] = defaultdict(Inventory)
     for entry in snapshot.entries:
@@ -380,7 +380,7 @@ class Prices(Paged):
 def get_prices(
     snapshot: Snapshot,
     commodity: str,
-    quote: str | None,
+    quote_currency: str | None,
     start_date: datetime.date | None,
     end_date: datetime.date | None,
     source: PriceSource,
@@ -410,7 +410,7 @@ def get_prices(
             point
             for point in candidates
             if point[0].currency == commodity
-            and (quote is None or point[0].amount.currency == quote)
+            and (quote_currency is None or point[0].amount.currency == quote_currency)
             and (start_date is None or point[0].date >= start_date)
             and (end_date is None or point[0].date <= end_date)
         ),
@@ -421,7 +421,7 @@ def get_prices(
         call_key(
             "beancount_get_prices",
             commodity=commodity,
-            quote=quote,
+            quote_currency=quote_currency,
             start_date=start_date,
             end_date=end_date,
             source=source,
@@ -437,7 +437,7 @@ def get_prices(
         ),
         limit,
         cursor,
-        "narrow the dates or give a quote currency",
+        "narrow the dates or give quote_currency",
     )
     return Prices(**envelope(snapshot), **paging, prices=page)
 
@@ -475,7 +475,7 @@ def find_unmatched_transfers(
 ) -> UnmatchedTransfers:
     opens = account_opens(snapshot)
     if account not in opens:
-        raise unknown_account(opens, account, "account")
+        raise unknown_account(opens, account)
     window = datetime.timedelta(days=window_days)
     waiting: dict[tuple[str, Decimal], list[Leg]] = defaultdict(list)
     unmatched: list[Leg] = []

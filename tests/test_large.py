@@ -35,7 +35,7 @@ MAX_WRITE_SECONDS = 60.0
 MAX_RESULT_CHARS = 40_000
 
 CALLS: list[tuple[str, dict[str, Any]]] = [
-    ("beancount_describe_ledger", {"section": "bql"}),
+    ("beancount_describe_ledger", {"include_bql": True}),
     ("beancount_list_accounts", {"limit": 500}),
     ("beancount_check_ledger", {"limit": 500}),
     ("beancount_query", {"bql": "SELECT date, narration, position", "limit": 500}),

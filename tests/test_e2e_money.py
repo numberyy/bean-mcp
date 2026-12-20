@@ -167,6 +167,20 @@ async def test_prices_keep_explicit_apart_from_implied(client: Client) -> None:
     assert 'commodity "NORD" has no prices' in error and "NORDX" in error
 
 
+async def test_prices_in_one_currency(tmp_path: Path) -> None:
+    ledger = tmp_path / "main.beancount"
+    ledger.write_text(
+        "2024-01-02 price FUND 5.00 EUR\n2024-01-02 price FUND 5.40 USD\n"
+    )
+    async with serve({"BEANCOUNT_FILE": str(ledger)}) as client:
+        r = await call(
+            client, "beancount_get_prices", commodity="FUND", quote_currency="USD"
+        )
+        assert [p["price"] for p in r["prices"]] == [
+            {"number": "5.40", "currency": "USD"}
+        ]
+
+
 async def test_implied_prices_from_the_plugin_count_once(tmp_path: Path) -> None:
     ledger = tmp_path / "main.beancount"
     ledger.write_text(

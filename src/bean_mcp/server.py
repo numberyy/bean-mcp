@@ -192,22 +192,22 @@ class Tools:
 
     def describe_ledger(
         self,
-        section: Annotated[
-            Literal["overview", "bql"],
-            Field(description='"bql" adds the BQL tables and their columns.'),
-        ] = "overview",
+        include_bql: Annotated[
+            bool,
+            Field(description="Also return the BQL guide, tables and columns."),
+        ] = False,
     ) -> Annotated[CallToolResult, tasks.Description]:
-        """Describe the ledger: title, date span, operating currencies, entry counts, load errors and revision. With section "bql", also the BQL tables and columns for beancount_query."""  # noqa: E501 -- tool descriptions stay on one line
-        return self._describe(section)
+        """Describe the ledger: title, date span, operating currencies, entry counts, load errors and revision. With include_bql, also the BQL guide, tables and columns for beancount_query."""  # noqa: E501 -- tool descriptions stay on one line
+        return self._describe(include_bql)
 
     def describe_ledger_without_bql(
         self,
     ) -> Annotated[CallToolResult, tasks.Description]:
         """Describe the ledger: title, date span, operating currencies, entry counts, load errors and revision."""  # noqa: E501 -- tool descriptions stay on one line
-        return self._describe("overview")
+        return self._describe(include_bql=False)
 
-    def _describe(self, section: Literal["overview", "bql"]) -> CallToolResult:
-        d = tasks.describe(self.snapshot(), self.settings, section)
+    def _describe(self, include_bql: bool) -> CallToolResult:
+        d = tasks.describe(self.snapshot(), self.settings, include_bql)
         rows: list[list[object]] = [
             ["Title", d.title],
             ["Dates", f"{d.first_date} to {d.last_date}"],
@@ -238,7 +238,7 @@ class Tools:
         limit: Limit = 50,
         cursor: Cursor = None,
     ) -> Annotated[CallToolResult, tasks.QueryRows]:
-        """Run one read-only BQL query (SELECT, JOURNAL or BALANCES) on the ledger and return its rows. Use the task tools first. Before writing BQL, call beancount_describe_ledger with section "bql": it returns the BQL guide (also the resource beancount://bql-guide) and every table's columns."""  # noqa: E501 -- tool descriptions stay on one line
+        """Run one read-only BQL query (SELECT, JOURNAL or BALANCES) on the ledger and return its rows. Use the task tools first. Before writing BQL, call beancount_describe_ledger with include_bql: it returns the BQL guide (also the resource beancount://bql-guide) and every table's columns."""  # noqa: E501 -- tool descriptions stay on one line
         q = self.run(tasks.query, self.settings, bql, limit, cursor)
         return _paged(q, table([c.name for c in q.columns], q.rows))
 
@@ -254,7 +254,7 @@ class Tools:
 
     def list_accounts(
         self,
-        prefix: Annotated[
+        account: Annotated[
             str | None,
             Field(
                 description="Only this account and its subaccounts, "
@@ -272,8 +272,8 @@ class Tools:
         limit: Limit = 200,
         cursor: Cursor = None,
     ) -> Annotated[CallToolResult, tasks.Accounts]:
-        """List accounts: the account tree with open and close dates and allowed currencies. Filter by prefix (subtree) and date."""  # noqa: E501 -- tool descriptions stay on one line
-        r = self.run(tasks.list_accounts, prefix, include_closed, as_of, limit, cursor)
+        """List accounts: the account tree with open and close dates and allowed currencies. Filter by account (with its subaccounts) and date."""  # noqa: E501 -- tool descriptions stay on one line
+        r = self.run(tasks.list_accounts, account, include_closed, as_of, limit, cursor)
         rows = [
             [a.account, a.open_date, a.close_date, ", ".join(a.currencies)]
             for a in r.accounts
@@ -489,7 +489,7 @@ class Tools:
     def get_prices(
         self,
         commodity: Annotated[Currency, Field(description='Such as "VEA" or "EUR".')],
-        quote: Annotated[
+        quote_currency: Annotated[
             Currency | None, Field(description="Only prices in this currency.")
         ] = None,
         start_date: Annotated[
@@ -512,7 +512,7 @@ class Tools:
         r = self.run(
             money.get_prices,
             commodity,
-            quote,
+            quote_currency,
             start_date,
             end_date,
             source,
@@ -530,8 +530,8 @@ class Tools:
         account: Annotated[
             str,
             Field(
-                description="The transfer or clearing account, such as "
-                '"Assets:Transfers".',
+                description="One transfer or clearing account, such as "
+                '"Assets:Transfers"; its subaccounts are not searched.',
                 max_length=200,
             ),
         ],

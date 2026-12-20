@@ -1,6 +1,6 @@
 [project]
 name = "bean-mcp"
-version = "0.3.0a1"
+version = "0.4.0a1"
 description = "A read-first MCP server for Beancount ledgers"
 readme = "README.md"
 license = "GPL-2.0-or-later"

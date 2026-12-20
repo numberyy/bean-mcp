@@ -15,7 +15,7 @@ description: Answer questions about the user's Beancount ledger (spending, incom
    - Transfers that lack their other leg: `beancount_find_unmatched_transfers`.
    - Errors in the ledger: `beancount_check_ledger`.
 2. Use `beancount_query` (BQL) only when no task tool answers. Call
-   `beancount_describe_ledger` with section "bql" first: it returns the BQL
+   `beancount_describe_ledger` with include_bql first: it returns the BQL
    guide and every table's columns.
 3. Let the tools add up amounts; do not add them yourself.
 4. In the answer, state the date range and the basis of each sum (units, cost,

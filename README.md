@@ -99,8 +99,8 @@ markdown copy, because some clients show the model only one of them.
 <!-- tools:start -->
 | Tool | What it does |
 |---|---|
-| `beancount_describe_ledger` | Describe the ledger: title, date span, operating currencies, entry counts, load errors and revision. With section "bql", also the BQL tables and columns for beancount_query. |
-| `beancount_list_accounts` | List accounts: the account tree with open and close dates and allowed currencies. Filter by prefix (subtree) and date. |
+| `beancount_describe_ledger` | Describe the ledger: title, date span, operating currencies, entry counts, load errors and revision. With include_bql, also the BQL guide, tables and columns for beancount_query. |
+| `beancount_list_accounts` | List accounts: the account tree with open and close dates and allowed currencies. Filter by account (with its subaccounts) and date. |
 | `beancount_search_transactions` | Search transactions by account, payee, narration, date range, amount, tag, link or flag. Returns each match with its postings, file, line and entry_id (for beancount_get_entry), oldest first. |
 | `beancount_get_entry` | Get one entry by entry_id: its full Beancount text, file and line, and for a transaction the balance of each of its accounts just before and after it. |
 | `beancount_get_balances` | Get balances of an account or a subtree at a date: units, cost or market value, optionally converted to one currency. Includes a total. |
@@ -108,7 +108,7 @@ markdown copy, because some clients show the model only one of them.
 | `beancount_get_prices` | Get the price history of a commodity, with explicit price directives kept apart from prices implied by postings. |
 | `beancount_find_unmatched_transfers` | Find unmatched transfers: postings to a transfer or clearing account with no partner of the opposite amount within a number of days. BQL cannot do this (no self-join). |
 | `beancount_check_ledger` | Check the ledger: list its load and validation errors (bean-check), with file and line, in pages. |
-| `beancount_query` | Run one read-only BQL query (SELECT, JOURNAL or BALANCES) on the ledger and return its rows. Use the task tools first. Before writing BQL, call beancount_describe_ledger with section "bql": it returns the BQL guide (also the resource beancount://bql-guide) and every table's columns. |
+| `beancount_query` | Run one read-only BQL query (SELECT, JOURNAL or BALANCES) on the ledger and return its rows. Use the task tools first. Before writing BQL, call beancount_describe_ledger with include_bql: it returns the BQL guide (also the resource beancount://bql-guide) and every table's columns. |
 | `beancount_preview_entries` | Check new entries for the ledger; write nothing. Returns their Beancount text, the balance change per account, existing duplicates, the new ledger errors, and a digest for beancount_add_entries. Entries that cause a new ledger error get no digest and cannot be added. |
 | `beancount_add_entries` | Write previewed entries at the end of the ledger's write file, then check the ledger again; a failed check undoes the write. Takes only the text and digest of a beancount_preview_entries call, and only while the ledger files are unchanged. |
 <!-- tools:end -->

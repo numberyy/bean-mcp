@@ -3,6 +3,15 @@
 All notable changes to bean-mcp. Versions follow semantic versioning; tool
 names, argument names and output schemas are public API.
 
+## 0.4.0a1 (2026-12-20)
+
+- Three arguments have new names, and the old names are refused:
+  - `beancount_list_accounts`: `prefix` is now `account`, as in the other tools.
+  - `beancount_get_prices`: `quote` is now `quote_currency`.
+  - `beancount_describe_ledger`: `include_bql` (true or false) replaces `section`.
+- The error for an unknown account names a call that works. Before, it could name
+  the call that had just failed.
+
 ## 0.3.0a1 (2026-12-20)
 
 - With `--http` and `--token-file`, the server runs by itself and clients connect
