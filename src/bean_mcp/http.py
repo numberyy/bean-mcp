@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""HTTP mode: the same server behind one endpoint, with a token for each caller.
+"""HTTP mode: the same server behind one endpoint, with a token for each client.
 
 The SDK's own auth setting needs an OAuth server, which this mode has not, so
 the SDK's bearer middleware is put around its app here.
@@ -33,19 +33,19 @@ from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 
 from bean_mcp.settings import Settings
-from bean_mcp.tokens import Callers
+from bean_mcp.tokens import Clients
 
 LOOPBACK = ("127.0.0.1", "localhost", "[::1]")
 
 
 class _Verifier:
-    """The SDK's token check, on the callers from the token file."""
+    """The SDK's token check, on the clients from the token file."""
 
-    def __init__(self, callers: Callers) -> None:
-        self._callers = callers
+    def __init__(self, clients: Clients) -> None:
+        self._clients = clients
 
     async def verify_token(self, token: str) -> AccessToken | None:
-        name = self._callers.find(token)
+        name = self._clients.find(token)
         if name is None:
             _log("refused a request with an unknown token")
             return None
@@ -88,8 +88,8 @@ async def _health(_: Request) -> PlainTextResponse:
     return PlainTextResponse("ok")
 
 
-def build_app(server: MCPServer, callers: Callers, hosts: list[str]) -> Starlette:
-    """POST /mcp for callers with a token, and GET /health for everyone.
+def build_app(server: MCPServer, clients: Clients, hosts: list[str]) -> Starlette:
+    """POST /mcp for clients with a token, and GET /health for everyone.
 
     Only POST: for a GET the SDK opens an event stream that never ends, and this
     server has nothing to send on it. No browser origin is allowed.
@@ -103,7 +103,7 @@ def build_app(server: MCPServer, callers: Callers, hosts: list[str]) -> Starlett
     )
     guarded = AuthenticationMiddleware(
         AuthContextMiddleware(RequireAuthMiddleware(inner, required_scopes=[])),
-        backend=BearerAuthBackend(_Verifier(callers)),
+        backend=BearerAuthBackend(_Verifier(clients)),
     )
     app = Starlette(
         routes=[
@@ -122,10 +122,10 @@ def run(server: MCPServer, settings: Settings) -> None:
     It waits no longer than a query can take, so a client that never finishes its
     request cannot block it.
     """
-    assert settings.http is not None and settings.callers is not None
+    assert settings.http is not None and settings.clients is not None
     host, port = settings.http
     config = uvicorn.Config(
-        build_app(server, settings.callers, settings.allowed_hosts or list(LOOPBACK)),
+        build_app(server, settings.clients, settings.allowed_hosts or list(LOOPBACK)),
         host=host,
         port=port,
         log_level="warning",
@@ -138,7 +138,7 @@ def run(server: MCPServer, settings: Settings) -> None:
     shown = f"[{host}]" if ":" in host else host
     _log(
         f"bean-mcp listens on http://{shown}:{bound.getsockname()[1]}/mcp "
-        f"for {settings.callers}"
+        f"for {settings.clients}"
     )
     with contextlib.suppress(KeyboardInterrupt):
         uvicorn.Server(config).run(sockets=[bound])

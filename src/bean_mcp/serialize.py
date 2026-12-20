@@ -33,6 +33,11 @@ def money(amount: Amount) -> dict[str, str]:
     return {"number": str(amount.number), "currency": amount.currency}
 
 
+def type_name(entry: Any) -> str:
+    """The entry type as BQL and new entries write it, such as "transaction"."""
+    return type(entry).__name__.lower()
+
+
 def to_json(value: Any) -> Any:
     """A plain JSON value for one beancount or beanquery value.
 
@@ -63,7 +68,7 @@ def to_json(value: Any) -> Any:
         return [to_json(position) for position in value]
     if isinstance(value, tuple) and hasattr(value, "_asdict"):  # a directive or posting
         fields = {k: v for k, v in value._asdict().items() if k != "meta"}  # pyright: ignore[reportAttributeAccessIssue] -- namedtuple checked above
-        return {"type": type(value).__name__, **to_json(fields)}
+        return {"type": type_name(value), **to_json(fields)}
     if isinstance(value, set | frozenset):
         return sorted(to_json(v) for v in value)
     if isinstance(value, dict):

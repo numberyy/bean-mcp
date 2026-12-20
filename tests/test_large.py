@@ -105,7 +105,7 @@ async def test_a_write_answers_before_a_client_gives_up(tmp_path: Path) -> None:
         "account": "Assets:EU:Fictbank:Checking",
         "comment": "An invented note",
     }
-    args = ["--write", "--write-file", "invented.beancount"]
+    args = ["--write-file", "invented.beancount"]
     async with serve(env, args) as client:
         await call(client, "beancount_describe_ledger")
         started = time.monotonic()

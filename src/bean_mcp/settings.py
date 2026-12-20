@@ -13,24 +13,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypeVar
 
-from bean_mcp.tokens import Callers, new_token
+from bean_mcp.tokens import Clients, new_token
 
 N = TypeVar("N", int, float)
 
 
-def _flag_env(
-    parser: argparse.ArgumentParser, env: dict[str, str], name: str, default: bool
-) -> bool:
-    """An on/off variable; empty is the default. Other text stops the start, so
-    a mistake cannot turn writing on or masking off."""
+def _flag_env(parser: argparse.ArgumentParser, env: dict[str, str], name: str) -> bool:
+    """An on/off variable; empty is on. Other text stops the start, so a mistake
+    does not go unseen."""
     value = env.get(name, "").strip().lower()
-    if value in ("1", "true", "yes", "on"):
-        return True
     if value in ("0", "false", "no", "off"):
         return False
-    if value:
+    if value not in ("", "1", "true", "yes", "on"):
         parser.error(f"environment variable {name}: {env[name]!r} is not 1 or 0")
-    return default
+    return True
 
 
 def _above_zero(kind: type[N]) -> Callable[[str], N]:
@@ -70,10 +66,10 @@ def _hosts(text: str) -> list[str]:
     return hosts
 
 
-def _callers(text: str) -> Callers:
+def _clients(text: str) -> Clients:
     """An argparse type: the path of a token file."""
     try:
-        return Callers(Path(text))
+        return Clients(Path(text))
     except ValueError as exc:
         raise argparse.ArgumentTypeError(str(exc)) from None
 
@@ -105,18 +101,17 @@ class Settings:
     """BEAN_MCP_BQL: register the raw BQL tool."""
     mask: bool = True
     """BEAN_MCP_MASK: mask account and card numbers in ledger text."""
-    write: bool = False
-    """BEAN_MCP_WRITE: register the two write tools."""
     write_file: str | None = None
-    """BEAN_MCP_WRITE_FILE: the included file that receives new entries."""
+    """BEAN_MCP_WRITE_FILE: the included file that receives new entries; it
+    registers the two write tools."""
     query_timeout: float = 30.0
     """BEAN_MCP_QUERY_TIMEOUT: seconds before a BQL query is stopped."""
     query_memory_mb: int = 1024
     """BEAN_MCP_QUERY_MEMORY_MB: memory a BQL query may use above the server's own."""
     http: tuple[str, int] | None = None
     """BEAN_MCP_HTTP: serve HTTP on this address and port instead of stdio."""
-    callers: Callers | None = None
-    """BEAN_MCP_TOKEN_FILE: the file with the callers that may use HTTP."""
+    clients: Clients | None = None
+    """BEAN_MCP_TOKEN_FILE: the file with the clients that may use HTTP."""
     allowed_hosts: list[str] = field(default_factory=list)
     """BEAN_MCP_ALLOWED_HOSTS: host names in the URL of HTTP clients."""
 
@@ -142,7 +137,9 @@ def parse_args(
     """Settings from flags, then environment, then defaults. Also returns --check."""
     env = dict(os.environ) if env is None else env
     parser = argparse.ArgumentParser(
-        prog="bean-mcp", description="MCP server for a Beancount ledger."
+        prog="bean-mcp",
+        description="MCP server for a Beancount ledger.",
+        allow_abbrev=False,
     )
     parser.add_argument(
         "--ledger",
@@ -153,27 +150,21 @@ def parse_args(
         "--no-bql",
         dest="bql",
         action="store_false",
-        default=_flag_env(parser, env, "BEAN_MCP_BQL", True),
+        default=_flag_env(parser, env, "BEAN_MCP_BQL"),
         help="do not register the raw BQL tool",
     )
     parser.add_argument(
         "--no-mask",
         dest="mask",
         action="store_false",
-        default=_flag_env(parser, env, "BEAN_MCP_MASK", True),
+        default=_flag_env(parser, env, "BEAN_MCP_MASK"),
         help="do not mask account and card numbers",
-    )
-    parser.add_argument(
-        "--write",
-        action="store_true",
-        default=_flag_env(parser, env, "BEAN_MCP_WRITE", False),
-        help="register the tools that preview and add entries",
     )
     parser.add_argument(
         "--write-file",
         default=env.get("BEAN_MCP_WRITE_FILE"),
-        help="the included file that receives new entries, as a path from the "
-        "ledger folder or an absolute path",
+        help="register the tools that add entries to this file: one that the "
+        "ledger includes, as a path from the ledger folder or an absolute path",
     )
     parser.add_argument(
         "--query-timeout",
@@ -196,11 +187,11 @@ def parse_args(
     )
     parser.add_argument(
         "--token-file",
-        dest="callers",
-        type=_callers,
+        dest="clients",
+        type=_clients,
         metavar="PATH",
         default=env.get("BEAN_MCP_TOKEN_FILE") or None,
-        help="the callers that may use HTTP: the lines that --new-token printed",
+        help="the clients that may use HTTP: the lines that --new-token printed",
     )
     parser.add_argument(
         "--allowed-hosts",
@@ -214,7 +205,7 @@ def parse_args(
         "--new-token",
         action=_NewToken,
         metavar="NAME",
-        help="print a new token for one caller and its line for the token file, "
+        help="print a new token for one client and its line for the token file, "
         "then exit",
     )
     parser.add_argument(
@@ -223,22 +214,23 @@ def parse_args(
         help="load the ledger, print the settings and errors, then exit",
     )
     args = parser.parse_args(argv)
-    if args.http and not args.callers:
+    if args.http and not args.clients:
         parser.error("--http needs --token-file: there is no HTTP without tokens")
-    if args.http and args.write:
-        parser.error("--http and --write cannot be used together: HTTP is read-only")
-    if (args.callers or args.allowed_hosts) and not args.http:
+    if args.http and args.write_file:
+        parser.error(
+            "--http and --write-file cannot be used together: HTTP is read-only"
+        )
+    if (args.clients or args.allowed_hosts) and not args.http:
         parser.error("--token-file and --allowed-hosts are only for --http")
     settings = Settings(
         ledger=args.ledger or None,
         bql=args.bql,
         mask=args.mask,
-        write=args.write,
         write_file=args.write_file or None,
         query_timeout=args.query_timeout,
         query_memory_mb=args.query_memory_mb,
         http=args.http,
-        callers=args.callers,
+        clients=args.clients,
         allowed_hosts=args.allowed_hosts,
     )
     return settings, args.check

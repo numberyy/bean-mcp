@@ -26,7 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, WithJsonSchema
 
 from bean_mcp import bql
 from bean_mcp.ledger import Snapshot
-from bean_mcp.serialize import MAX_PAGE_CHARS, escape_md, fit
+from bean_mcp.serialize import MAX_PAGE_CHARS, escape_md, fit, type_name
 from bean_mcp.settings import Settings
 
 MAX_ROWS = 500
@@ -66,9 +66,9 @@ def envelope(snapshot: Snapshot) -> dict[str, Any]:
 
 class Paged(Result):
     total_rows: int
-    truncated: bool
     next_cursor: str | None = Field(
-        default=None, description="Pass as cursor to get the next page."
+        default=None,
+        description="Pass as cursor to get the next page; null on the last page.",
     )
     hint: str | None = None
 
@@ -116,9 +116,9 @@ def _paging(
     narrow: str,
 ) -> dict[str, Any]:
     end = offset + shown
-    truncated = end < total
+    more = end < total
     hint = None
-    if truncated:
+    if more:
         full = " (the page reached the size limit)" if shown < limit else ""
         hint = (
             f"Rows {offset + 1} to {end} of {total}{full}. "
@@ -126,8 +126,7 @@ def _paging(
         )
     return {
         "total_rows": total,
-        "truncated": truncated,
-        "next_cursor": _cursor(revision, key, end) if truncated else None,
+        "next_cursor": _cursor(revision, key, end) if more else None,
         "hint": hint,
     }
 
@@ -211,7 +210,7 @@ def describe(snapshot: Snapshot, settings: Settings, include_bql: bool) -> Descr
         operating_currencies=list(snapshot.options.get("operating_currency", [])),
         first_date=min(dates).isoformat() if dates else None,
         last_date=max(dates).isoformat() if dates else None,
-        entry_counts=dict(Counter(type(e).__name__ for e in entries).most_common()),
+        entry_counts=dict(Counter(map(type_name, entries)).most_common()),
         open_account_count=len(opened - closed),
         bql_enabled=settings.bql,
         bql_guide=BQL_GUIDE if include_bql else None,
@@ -419,7 +418,7 @@ def accounts_text(snapshot: Snapshot) -> str:
         )
         for a in r.accounts
     ]
-    if r.truncated:
+    if r.next_cursor:
         lines.append(
             f"... {r.total_rows - len(r.accounts)} more; call beancount_list_accounts."
         )
@@ -640,7 +639,7 @@ def get_entry(snapshot: Snapshot, entry_id: str) -> Entry:
     return Entry(
         **envelope(snapshot),
         entry_id=entry_id,
-        type=type(entry).__name__,
+        type=type_name(entry),
         date=entry.date.isoformat(),
         file=entry.meta.get("filename"),
         line=entry.meta.get("lineno"),

@@ -25,16 +25,14 @@ def test_plugin_pins_the_package_version() -> None:
     assert set(re.findall(r"bean-mcp@(\S+)", recipes)) == {version}
     assert server["env"] == {
         "BEANCOUNT_FILE": "${user_config.ledger}",
-        "BEAN_MCP_WRITE": "${user_config.write}",
         "BEAN_MCP_WRITE_FILE": "${user_config.write_file}",
     }
 
 
-def test_the_plugin_is_read_only_until_the_user_turns_writing_on() -> None:
-    """`claude plugin validate` does not check the type of a default."""
+def test_the_plugin_is_read_only_until_the_user_names_a_write_file() -> None:
     manifest = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
-    write = manifest["userConfig"]["write"]
-    assert write["type"] == "boolean" and write["default"] is False
+    option = manifest["userConfig"]["write_file"]
+    assert "default" not in option and "required" not in option
 
 
 def test_the_skill_names_only_real_tools() -> None:

@@ -43,7 +43,7 @@ JSON = {
 
 @pytest.fixture(scope="module")
 def http(small_ledger: Path) -> Iterator[HttpServer]:
-    with serve_http(small_ledger, callers=("laptop", "phone")) as server:
+    with serve_http(small_ledger, clients=("laptop", "phone")) as server:
         yield server
 
 
@@ -170,9 +170,9 @@ async def test_many_calls_at_once(http: HttpServer) -> None:
     assert sorted(lines) == ["laptop"] * 10 + ["phone"] * 10
 
 
-async def test_the_log_names_the_caller_and_no_ledger_data(small_ledger: Path) -> None:
+async def test_the_log_names_the_client_and_no_ledger_data(small_ledger: Path) -> None:
     account = "Assets:EU:Fictbank:Nowhere"
-    with serve_http(small_ledger, callers=("laptop", "phone")) as server:
+    with serve_http(small_ledger, clients=("laptop", "phone")) as server:
         async with server.connect("phone") as client:
             await call(client, "beancount_get_balances", account="Assets:EU")
             await call_error(client, "beancount_get_balances", account=account)
@@ -350,7 +350,10 @@ def token_file(tmp_path: Path, text: str | None = None) -> str:
     ("args", "message"),
     [
         (["--http", "127.0.0.1:0"], "--http needs --token-file"),
-        (["--http", "127.0.0.1:0", "--token-file", "FILE", "--write"], "read-only"),
+        (
+            ["--http", "127.0.0.1:0", "--token-file", "FILE", "--write-file", "new"],
+            "read-only",
+        ),
         (["--token-file", "FILE"], "are only for --http"),
         (["--allowed-hosts", "a.test"], "are only for --http"),
         (["--http", "8321", "--token-file", "FILE"], "is not HOST:PORT"),
@@ -359,7 +362,7 @@ def token_file(tmp_path: Path, text: str | None = None) -> str:
         (["--http", "::1:8321", "--token-file", "FILE"], "is not HOST:PORT"),
         (["--http", "127.0.0.1:0", "--token-file", "/no/file"], "cannot read"),
         (["--allowed-hosts", "https://a.test"], "leave out the scheme"),
-        (["--new-token", "my phone"], "is not a caller name"),
+        (["--new-token", "my phone"], "is not a client name"),
     ],
 )
 def test_a_wrong_http_setting_stops_the_start(
@@ -373,12 +376,12 @@ def test_a_wrong_http_setting_stops_the_start(
 
 
 @pytest.mark.parametrize("text", ["", "# only a comment\n", "\n"])
-def test_a_token_file_with_no_callers_stops_the_start(
+def test_a_token_file_with_no_clients_stops_the_start(
     text: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     with pytest.raises(SystemExit):
         parse_args(["--token-file", token_file(tmp_path, text)], {})
-    assert "has no callers" in capsys.readouterr().err
+    assert "has no clients" in capsys.readouterr().err
 
 
 def test_a_wrong_line_in_the_token_file_is_named_but_not_shown(
@@ -399,10 +402,10 @@ def test_http_settings_from_the_environment(tmp_path: Path) -> None:
         "BEAN_MCP_ALLOWED_HOSTS": "Bean.Example.Test,[2001:db8::1]",
     }
     settings, _ = parse_args([], env)
-    assert settings.http == ("::1", 8321) and str(settings.callers) == "laptop"
+    assert settings.http == ("::1", 8321) and str(settings.clients) == "laptop"
     assert settings.allowed_hosts == ["bean.example.test", "[2001:db8::1]"]
     off, _ = parse_args([], dict.fromkeys(env, ""))
-    assert off.http is None and off.callers is None and off.allowed_hosts == []
+    assert off.http is None and off.clients is None and off.allowed_hosts == []
 
 
 def test_new_token_prints_a_token_and_the_line_for_its_hash(
@@ -418,6 +421,6 @@ def test_new_token_prints_a_token_and_the_line_for_its_hash(
     )
     args = ["--http", "127.0.0.1:0", "--token-file"]
     settings, _ = parse_args([*args, token_file(tmp_path, f"# mine\n{line}\n")], {})
-    assert settings.callers is not None
-    assert settings.callers.find(token) == "laptop"
-    assert settings.callers.find(line.split()[1]) is None
+    assert settings.clients is not None
+    assert settings.clients.find(token) == "laptop"
+    assert settings.clients.find(line.split()[1]) is None

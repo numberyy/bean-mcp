@@ -92,7 +92,7 @@ your shell's PATH, so give the full path of `uvx` (`which uvx` prints it):
 ## Tools
 
 All tools are read-only except `beancount_add_entries`. The last two tools in
-the table are on only with [`--write`](#add-entries). Amounts are decimal strings with a currency, never
+the table are on only with [`--write-file`](#add-entries). Amounts are decimal strings with a currency, never
 floats. Dates are inclusive. Each result has a structured half and a complete
 markdown copy, because some clients show the model only one of them.
 
@@ -123,14 +123,14 @@ The tools that add entries are off by default. To turn them on:
 1. Make a file in the ledger folder for the new entries, for example
    `inbox.beancount`.
 2. Include it in your main ledger file: `include "inbox.beancount"`.
-3. Turn writing on and name the file. In Claude Code:
+3. Name the file in the settings. This turns the tools on. In Claude Code:
 
    ```bash
-   claude mcp add beancount -e BEANCOUNT_FILE=/absolute/path/to/main.beancount -e BEAN_MCP_WRITE=1 -e BEAN_MCP_WRITE_FILE=inbox.beancount -- uvx bean-mcp
+   claude mcp add beancount -e BEANCOUNT_FILE=/absolute/path/to/main.beancount -e BEAN_MCP_WRITE_FILE=inbox.beancount -- uvx bean-mcp
    ```
 
-   With the plugin, run `/plugin configure bean-mcp@bean-mcp` and set "Allow
-   adding entries" and "File for new entries". Then restart Claude Code.
+   With the plugin, run `/plugin configure bean-mcp@bean-mcp` and set "File for
+   new entries". Then restart Claude Code.
 
 An add has two steps. `beancount_preview_entries` writes nothing: it returns the
 exact text, the balance change of each account, entries that already say the
@@ -159,7 +159,7 @@ The server does not commit to git. Use `git diff` to see what was added.
 
 By default the client starts the server and talks to it over stdio. With
 `--http`, the server runs by itself, and clients connect to it with a token.
-HTTP mode is read-only: it cannot be used together with `--write`.
+HTTP mode is read-only: it cannot be used together with `--write-file`.
 
 [docs/remote.md](docs/remote.md) shows how to use it from another machine, with
 Caddy, Tailscale, systemd or Docker compose. It also shows the way over SSH, which
@@ -210,8 +210,7 @@ on/off variable use `1` or `0`; other text stops the start with a message.
 | Ledger file (absolute path) | `--ledger PATH` | `BEANCOUNT_FILE` | none | 0.1.0 |
 | BQL tool `beancount_query` | `--no-bql` | `BEAN_MCP_BQL=0` | on | 0.1.0 |
 | Mask account and card numbers | `--no-mask` | `BEAN_MCP_MASK=0` | on | 0.1.0 |
-| Tools that add entries | `--write` | `BEAN_MCP_WRITE=1` | off | 0.2.0 |
-| File that gets new entries: included by the ledger, not the main file | `--write-file PATH` | `BEAN_MCP_WRITE_FILE` | none | 0.2.0 |
+| Tools that add entries, and the file that gets them: included by the ledger, not the main file | `--write-file PATH` | `BEAN_MCP_WRITE_FILE` | off | 0.2.0 |
 | Time limit of one BQL query, seconds | `--query-timeout` | `BEAN_MCP_QUERY_TIMEOUT` | 30 | 0.1.0 |
 | Memory of one BQL query, MB (Linux) | `--query-memory-mb` | `BEAN_MCP_QUERY_MEMORY_MB` | 1024 | 0.1.0 |
 | Serve HTTP on this address instead of stdio | `--http HOST:PORT` | `BEAN_MCP_HTTP` | off | 0.3.0 |

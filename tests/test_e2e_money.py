@@ -101,7 +101,7 @@ async def test_income_statement_by_quarter(client: Client) -> None:
         interval="quarter",
         depth=3,
     )
-    assert [(p["start"], p["end"]) for p in r["periods"]] == [
+    assert [(p["start_date"], p["end_date"]) for p in r["periods"]] == [
         ("2024-01-01", "2024-03-31"),
         ("2024-04-01", "2024-06-30"),
         ("2024-07-01", "2024-09-30"),

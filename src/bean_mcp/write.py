@@ -238,7 +238,7 @@ class Writer:
     the ledger, and not the main file.
     """
 
-    def __init__(self, ledger: Ledger, target: Path | None) -> None:
+    def __init__(self, ledger: Ledger, target: Path) -> None:
         self._ledger = ledger
         self._target = target
         self._key = secrets.token_bytes(32)
@@ -325,11 +325,6 @@ class Writer:
         return View(self._root(), self._ledger.masked)
 
     def _find_target(self, snapshot: Snapshot) -> _Target:
-        if self._target is None:
-            raise WriteRefused(
-                "No write file is set. Set BEAN_MCP_WRITE_FILE (or --write-file) "
-                "to a file that the ledger includes, then restart the server."
-            )
         real = Path(os.path.realpath(self._root() / self._target))
         name = self._target.name
         if not real.is_relative_to(self._root()):
