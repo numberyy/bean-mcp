@@ -30,7 +30,7 @@ async def test_describe_overview(client: Client) -> None:
 
 
 async def test_describe_bql_lists_tables(client: Client) -> None:
-    d = await call(client, "beancount_describe_ledger", section="bql")
+    d = await call(client, "beancount_describe_ledger", include_bql=True)
     tables = {t["name"]: t["columns"] for t in d["bql_tables"]}
     assert {"account", "position", "narration"} <= set(tables["postings"])
 
@@ -112,7 +112,7 @@ async def test_one_trailing_semicolon_is_fine(client: Client) -> None:
 async def test_every_table_serialises_without_absolute_paths(
     client: Client, small_ledger: Path
 ) -> None:
-    d = await call(client, "beancount_describe_ledger", section="bql")
+    d = await call(client, "beancount_describe_ledger", include_bql=True)
     folder = str(small_ledger.parent)
     for table in d["bql_tables"]:
         result = await client.call_tool(

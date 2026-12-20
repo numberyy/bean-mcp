@@ -12,11 +12,11 @@ import difflib
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from importlib import resources
-from typing import Annotated, Any, Literal, TypeVar
+from typing import Annotated, Any, TypeVar
 
 import beanquery
 from beancount.core import convert, data
@@ -176,24 +176,22 @@ class Description(Result):
     open_account_count: int
     bql_enabled: bool = Field(description="Whether beancount_query is available.")
     bql_guide: str | None = Field(
-        default=None, description='Only when section is "bql": how to write BQL.'
+        default=None, description="Only with include_bql: how to write BQL."
     )
     bql_tables: list[BqlTable] | None = Field(
         default=None,
-        description='Only when section is "bql". Query a table with '
+        description="Only with include_bql. Query a table with "
         "SELECT ... FROM #name; with no FROM, a query reads #postings.",
     )
 
 
-def describe(
-    snapshot: Snapshot, settings: Settings, section: Literal["overview", "bql"]
-) -> Description:
+def describe(snapshot: Snapshot, settings: Settings, include_bql: bool) -> Description:
     entries = snapshot.entries
     dates = [e.date for e in entries if isinstance(e, data.Transaction)]
     closed = {e.account for e in entries if isinstance(e, data.Close)}
     opened = {e.account for e in entries if isinstance(e, data.Open)}
     tables = None
-    if section == "bql":
+    if include_bql:
         connection = beanquery.connect(
             "beancount:",
             entries=entries,
@@ -216,7 +214,7 @@ def describe(
         entry_counts=dict(Counter(type(e).__name__ for e in entries).most_common()),
         open_account_count=len(opened - closed),
         bql_enabled=settings.bql,
-        bql_guide=BQL_GUIDE if section == "bql" else None,
+        bql_guide=BQL_GUIDE if include_bql else None,
         bql_tables=tables,
     )
 
@@ -345,24 +343,26 @@ def _closes(snapshot: Snapshot) -> dict[str, datetime.date]:
     return {e.account: e.date for e in snapshot.entries if isinstance(e, data.Close)}
 
 
-def in_subtree(account: str, prefix: str) -> bool:
-    return account == prefix or account.startswith(prefix + ":")
+def in_subtree(name: str, account: str) -> bool:
+    return name == account or name.startswith(account + ":")
 
 
-def unknown_account(names: Iterable[str], name: str, parameter: str) -> TaskError:
+def unknown_account(names: Collection[str], account: str) -> TaskError:
     """An error for an account name that matches nothing, with the closest names."""
-    close = difflib.get_close_matches(name, sorted(names), n=3, cutoff=0.5)
-    root = name.split(":")[0]
-    text = f'{parameter} "{name}" matches no account.'
+    close = difflib.get_close_matches(account, sorted(names), n=3, cutoff=0.5)
+    root = account.split(":")[0]
+    text = f'account "{account}" matches no account.'
     if close:
         text += " Closest: " + ", ".join(f'"{c}"' for c in close) + "."
-    text += f' Call beancount_list_accounts(prefix="{root}").'
+    known_root = any(in_subtree(name, root) for name in names)
+    argument = f'account="{root}"' if known_root else ""
+    text += f" Call beancount_list_accounts({argument})."
     return TaskError(text)
 
 
 def list_accounts(
     snapshot: Snapshot,
-    prefix: str | None,
+    account: str | None,
     include_closed: bool,
     as_of: datetime.date | None,
     limit: int,
@@ -372,15 +372,15 @@ def list_accounts(
     accounts = []
     for name, entry in sorted(opens.items()):
         closed = closes.get(name)
-        if prefix and not in_subtree(name, prefix):
+        if account and not in_subtree(name, account):
             continue
         if as_of and entry.date > as_of:
             continue
         if not include_closed and closed and (as_of is None or closed < as_of):
             continue
         accounts.append((entry, closed))
-    if prefix and not any(in_subtree(name, prefix) for name in opens):
-        raise unknown_account(opens, prefix, "prefix")
+    if account and not any(in_subtree(name, account) for name in opens):
+        raise unknown_account(opens, account)
 
     def render(item: tuple[data.Open, datetime.date | None]) -> Account:
         entry, closed = item
@@ -395,7 +395,7 @@ def list_accounts(
         snapshot,
         call_key(
             "beancount_list_accounts",
-            prefix=prefix,
+            account=account,
             include_closed=include_closed,
             as_of=as_of,
         ),
@@ -403,7 +403,7 @@ def list_accounts(
         render,
         limit,
         cursor,
-        "use a longer prefix",
+        "give an account further down the tree",
     )
     return Accounts(**envelope(snapshot), **paging, accounts=page)
 
@@ -563,7 +563,7 @@ def search_transactions(
 ) -> Transactions:
     opens = account_opens(snapshot)
     if where.account and not any(in_subtree(n, where.account) for n in opens):
-        raise unknown_account(opens, where.account, "account")
+        raise unknown_account(opens, where.account)
     found = [
         (snapshot.entry_ids[i], entry)
         for i, entry in enumerate(snapshot.entries)

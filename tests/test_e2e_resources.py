@@ -32,7 +32,7 @@ async def test_accounts_resource_lists_open_accounts(client: Client) -> None:
 
 async def test_the_guide_is_a_resource_and_in_describe(client: Client) -> None:
     assert await read(client, "beancount://bql-guide") == GUIDE
-    described = await call(client, "beancount_describe_ledger", section="bql")
+    described = await call(client, "beancount_describe_ledger", include_bql=True)
     assert described["bql_guide"] == GUIDE
     overview = await call(client, "beancount_describe_ledger")
     assert overview["bql_guide"] is None

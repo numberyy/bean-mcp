@@ -9,7 +9,7 @@ Try the task tools first; they need no BQL.
            [GROUP BY <columns>] [ORDER BY <columns> [DESC]] [LIMIT <n>]
 
 With no FROM, a query reads postings: one row per posting, with the columns
-of its transaction. `beancount_describe_ledger` with section "bql" lists every
+of its transaction. `beancount_describe_ledger` with include_bql lists every
 table and its columns.
 
 ## Rules that cause wrong answers

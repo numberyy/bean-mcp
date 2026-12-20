@@ -59,7 +59,7 @@ async def test_http_gives_the_same_as_stdio(
     client: Client, http: HttpServer, mode: str
 ) -> None:
     calls: list[tuple[str, dict[str, Any]]] = [
-        ("beancount_describe_ledger", {"section": "bql"}),
+        ("beancount_describe_ledger", {"include_bql": True}),
         ("beancount_get_balances", {"account": "Assets:EU"}),
         ("beancount_query", {"bql": "SELECT count(*)"}),
         ("beancount_get_entry", {"entry_id": "no-such-entry"}),
