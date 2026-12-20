@@ -3,7 +3,7 @@
 All notable changes to bean-mcp. Versions follow semantic versioning; tool
 names, argument names and output schemas are public API.
 
-## Unreleased
+## 0.4.0a1 (2026-12-20)
 
 - Three arguments have new names, and the old names are refused:
   - `beancount_list_accounts`: `prefix` is now `account`, as in the other tools.

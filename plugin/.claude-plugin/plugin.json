@@ -1,6 +1,6 @@
 {
   "name": "bean-mcp",
-  "version": "0.3.0a1",
+  "version": "0.4.0a1",
   "description": "Tools for a Beancount ledger: balances, reports, search, prices and BQL. Read-only until you allow adding entries.",
   "author": { "name": "Nikhil Bery" },
   "homepage": "https://github.com/numberyy/bean-mcp",
