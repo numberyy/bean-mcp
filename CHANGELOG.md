@@ -3,7 +3,7 @@
 All notable changes to bean-mcp. Versions follow semantic versioning; tool
 names, argument names and output schemas are public API.
 
-## Unreleased
+## 0.5.0a1 (2026-12-20)
 
 - One setting turns writing on: `--write-file` (`BEAN_MCP_WRITE_FILE`), or "File
   for new entries" in the plugin. `--write`, `BEAN_MCP_WRITE` and the plugin
