@@ -29,7 +29,7 @@ description: Answer questions about the user's Beancount ledger (spending, incom
 # Add entries to the ledger
 
 Only when the user asks for it. If there is no `beancount_preview_entries` tool,
-adding is off: say that "Allow adding entries" in
+adding is off: say that "File for new entries" in
 `/plugin configure bean-mcp@bean-mcp` turns it on, and give the entry as text.
 
 1. Find the right accounts with `beancount_list_accounts`, and look at similar

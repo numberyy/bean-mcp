@@ -47,14 +47,14 @@ class HttpServer:
     def log(self) -> str:
         return self.log_file.read_text()
 
-    def headers(self, caller: str = "laptop") -> dict[str, str]:
-        return {"Authorization": f"Bearer {self.tokens[caller]}"}
+    def headers(self, name: str = "laptop") -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.tokens[name]}"}
 
     @asynccontextmanager
     async def connect(
-        self, caller: str = "laptop", mode: str = "auto"
+        self, name: str = "laptop", mode: str = "auto"
     ) -> AsyncIterator[Client]:
-        async with httpx2.AsyncClient(headers=self.headers(caller), timeout=60) as http:
+        async with httpx2.AsyncClient(headers=self.headers(name), timeout=60) as http:
             transport = streamable_http_client(f"{self.url}/mcp", http_client=http)
             async with Client(transport, mode=mode) as client:
                 yield client
@@ -62,10 +62,10 @@ class HttpServer:
 
 @contextmanager
 def serve_http(
-    ledger: Path, args: list[str] | None = None, callers: tuple[str, ...] = ("laptop",)
+    ledger: Path, args: list[str] | None = None, clients: tuple[str, ...] = ("laptop",)
 ) -> Iterator[HttpServer]:
-    """Start bean-mcp on a free loopback port, with a new token for each caller."""
-    made = {name: new_token(name) for name in callers}
+    """Start bean-mcp on a free loopback port, with a new token for each client."""
+    made = {name: new_token(name) for name in clients}
     with tempfile.TemporaryDirectory() as folder:
         token_file, log_file = Path(folder, "tokens"), Path(folder, "log")
         token_file.write_text("".join(f"{line}\n" for _, line in made.values()))

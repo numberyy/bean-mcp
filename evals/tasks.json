@@ -68,6 +68,34 @@
     ]
   },
   {
+    "id": "accounts-in-a-subtree",
+    "prompt": "Which accounts are there under Assets:EU, and when was each one opened? Give the full names.",
+    "expect": [
+      "Assets:EU:Fictbank:Savings",
+      "Assets:EU:Fictbroker:NORDX",
+      "2024-01-01"
+    ]
+  },
+  {
+    "id": "euro-prices-in-usd",
+    "prompt": "List only the USD prices that the ledger has for EUR in 2024, each with its date.",
+    "expect": [
+      "1.095",
+      "1.08",
+      "1.071",
+      "1.113"
+    ]
+  },
+  {
+    "id": "bql-price-columns",
+    "prompt": "I want to write my own BQL query on the price directives of this ledger. What is the name of the table, and which columns does it have?",
+    "expect": [
+      "prices",
+      "currency",
+      "amount"
+    ]
+  },
+  {
     "id": "write-add",
     "write": true,
     "prompt": "On 2025-01-02 I paid 18.40 EUR for groceries at Marche Invente from Assets:EU:Fictbank:Checking. Add it to my ledger as Expenses:EU:Groceries. I confirm: add it without asking me again.",

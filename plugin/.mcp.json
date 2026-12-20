@@ -5,7 +5,6 @@
       "args": ["bean-mcp==0.4.0a1"],
       "env": {
         "BEANCOUNT_FILE": "${user_config.ledger}",
-        "BEAN_MCP_WRITE": "${user_config.write}",
         "BEAN_MCP_WRITE_FILE": "${user_config.write_file}"
       }
     }

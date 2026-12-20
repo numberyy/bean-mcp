@@ -198,8 +198,8 @@ ReportKind = Literal["income_statement", "balance_sheet"]
 
 class Period(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    start: str
-    end: str
+    start_date: str
+    end_date: str
 
 
 class ReportRow(BaseModel):
@@ -347,7 +347,9 @@ def report_period(
         **envelope(snapshot),
         **paging,
         report=report,
-        periods=[Period(start=s.isoformat(), end=e.isoformat()) for s, e in periods],
+        periods=[
+            Period(start_date=s.isoformat(), end_date=e.isoformat()) for s, e in periods
+        ],
         basis=_basis("units", convert_to, "each period end"),
         missing_prices=sorted(missing),
         rows=page,

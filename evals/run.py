@@ -47,8 +47,7 @@ def _plain(answer: str) -> str:
 def _server(ledger: Path, write: bool) -> dict:
     return {
         "command": sys.executable,
-        "args": ["-m", "bean_mcp"]
-        + (["--write", "--write-file", WRITE_FILE] if write else []),
+        "args": ["-m", "bean_mcp"] + (["--write-file", WRITE_FILE] if write else []),
         "env": {"BEANCOUNT_FILE": str(ledger.resolve())},
     }
 

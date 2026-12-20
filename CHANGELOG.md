@@ -3,6 +3,22 @@
 All notable changes to bean-mcp. Versions follow semantic versioning; tool
 names, argument names and output schemas are public API.
 
+## Unreleased
+
+- One setting turns writing on: `--write-file` (`BEAN_MCP_WRITE_FILE`), or "File
+  for new entries" in the plugin. `--write`, `BEAN_MCP_WRITE` and the plugin
+  option "Allow adding entries" are gone. **If you had writing off but a write
+  file set, remove the file from the settings: it now turns writing on.**
+- Entry types in results are in small letters, as in BQL and in new entries:
+  `type` of `beancount_get_entry`, `entry_counts` of `beancount_describe_ledger`,
+  and whole entries in `beancount_query` rows.
+- `beancount_report_period`: each of `periods` has `start_date` and `end_date`.
+  Before, they were `start` and `end`.
+- Results no longer have `truncated`: there are more rows when `next_cursor` is
+  set.
+- An option name on the command line must be complete: `--che` is no longer
+  `--check`.
+
 ## 0.4.0a1 (2026-12-20)
 
 - Three arguments have new names, and the old names are refused:

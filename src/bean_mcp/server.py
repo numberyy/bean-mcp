@@ -42,7 +42,7 @@ def instructions(settings: Settings) -> str:
     access = (
         "Access to one Beancount ledger: read it, and add entries at the end of "
         "one file"
-        if settings.write
+        if settings.write_file
         else "Read-only access to one Beancount ledger"
     )
     parts = [
@@ -58,7 +58,7 @@ def instructions(settings: Settings) -> str:
             "cannot answer. In BQL, CLOSE ON and date < X exclude X; for whole "
             "days use date >= A AND date <= B."
         )
-    if settings.write:
+    if settings.write_file:
         parts.append(
             "To add entries, call beancount_preview_entries, show the user the "
             "text, the duplicates and the errors, then call beancount_add_entries. "
@@ -172,10 +172,6 @@ class Tools:
     def __init__(self, settings: Settings, ledger: Ledger) -> None:
         self.settings = settings
         self.ledger = ledger
-        # One writer for the life of the server: it holds the key of the digests.
-        self.writer = Writer(
-            ledger, Path(settings.write_file) if settings.write_file else None
-        )
 
     def snapshot(self) -> Snapshot:
         try:
@@ -480,7 +476,7 @@ class Tools:
             limit,
             cursor,
         )
-        headers = ["Account"] + [f"{p.start} to {p.end}" for p in r.periods]
+        headers = ["Account"] + [f"{p.start_date} to {p.end_date}" for p in r.periods]
         rows = [[row.account] + [_amounts(a) for a in row.amounts] for row in r.rows]
         text = f"{r.report.replace('_', ' ').capitalize()}; basis: {r.basis}.\n\n"
         text += table(headers, rows) + _missing(r.missing_prices)
@@ -563,6 +559,12 @@ class Tools:
         ]
         headers = ["Date", "Payee", "Narration", "Amount", "File", "Entry id"]
         return _paged(r, table(headers, rows))
+
+
+class WriteTools:
+    def __init__(self, writer: Writer) -> None:
+        # One writer for the life of the server: it holds the key of the digests.
+        self.writer = writer
 
     def preview_entries(
         self,
@@ -680,15 +682,18 @@ def build_server(settings: Settings, ledger: Ledger) -> MCPServer:
     ]
     if settings.bql:
         registered.append((tools.query, "beancount_query", "Run a BQL query"))
-    if settings.write:
-        registered.append(
-            (tools.preview_entries, "beancount_preview_entries", "Preview new entries")
-        )
     for function, name, title in registered:
         server.add_tool(function, name=name, title=title, annotations=READ_ONLY)
-    if settings.write:
+    if settings.write_file:
+        write_tools = WriteTools(Writer(ledger, Path(settings.write_file)))
         server.add_tool(
-            tools.add_entries,
+            write_tools.preview_entries,
+            name="beancount_preview_entries",
+            title="Preview new entries",
+            annotations=READ_ONLY,
+        )
+        server.add_tool(
+            write_tools.add_entries,
             name="beancount_add_entries",
             title="Add entries to the ledger",
             annotations=ADDS,

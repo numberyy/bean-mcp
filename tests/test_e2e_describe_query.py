@@ -23,7 +23,7 @@ async def test_describe_overview(client: Client) -> None:
     d = await call(client, "beancount_describe_ledger")
     assert d["operating_currencies"] == ["USD"]
     assert d["load_error_count"] == 0
-    assert d["entry_counts"]["Transaction"] == 3882
+    assert d["entry_counts"]["transaction"] == 3882
     assert d["last_date"] == "2024-12-31"
     assert d["bql_enabled"] is True
     assert d["bql_tables"] is None
@@ -66,7 +66,7 @@ async def test_untrusted_text_is_escaped_in_text_half(client: Client) -> None:
 async def test_query_pages_with_cursor(client: Client) -> None:
     bql = "SELECT date, narration WHERE account ~ '^Assets:EU:Fictbank' ORDER BY date"
     first = await call(client, "beancount_query", bql=bql, limit=2)
-    assert first["truncated"] is True
+    assert first["next_cursor"]
     total = first["total_rows"]
     second = await call(
         client, "beancount_query", bql=bql, limit=2, cursor=first["next_cursor"]
@@ -74,7 +74,7 @@ async def test_query_pages_with_cursor(client: Client) -> None:
     assert second["rows"] != first["rows"]
     everything = await call(client, "beancount_query", bql=bql, limit=500)
     assert everything["rows"][:4] == first["rows"] + second["rows"]
-    assert everything["total_rows"] == total and everything["truncated"] is False
+    assert everything["total_rows"] == total and everything["next_cursor"] is None
 
 
 async def test_cursor_from_another_query_is_refused(client: Client) -> None:

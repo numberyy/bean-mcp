@@ -14,16 +14,10 @@
       "description": "The main .beancount file of your ledger, as an absolute path.",
       "required": true
     },
-    "write": {
-      "type": "boolean",
-      "title": "Allow adding entries",
-      "description": "Turns on the tools that preview and add entries. Claude Code asks you before each add.",
-      "default": false
-    },
     "write_file": {
       "type": "string",
       "title": "File for new entries",
-      "description": "Needed to add entries: a file that your ledger includes, as a path from the ledger folder, such as inbox.beancount. Not the main ledger file."
+      "description": "Leave empty for read-only. A file here turns on the tools that add entries; Claude Code asks you before each add. Name a file that your ledger includes, as a path from the ledger folder, such as inbox.beancount. Not the main ledger file."
     }
   }
 }

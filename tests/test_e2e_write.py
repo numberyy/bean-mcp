@@ -22,7 +22,6 @@ async def serve_write(
 ) -> AsyncIterator[Client]:
     env = {
         "BEANCOUNT_FILE": str(target.parent / "main.beancount"),
-        "BEAN_MCP_WRITE": "1",
         "BEAN_MCP_WRITE_FILE": write_file,
     }
     async with serve(env) as client:
@@ -41,7 +40,6 @@ async def test_the_plugin_options_at_rest_keep_the_tools_off(tmp_path: Path) -> 
     target, _ = make(tmp_path)
     env = {
         "BEANCOUNT_FILE": str(target.parent / "main.beancount"),
-        "BEAN_MCP_WRITE": "false",
         "BEAN_MCP_WRITE_FILE": "",
     }
     async with serve(env) as client:
@@ -126,7 +124,6 @@ async def test_existing_text_comes_out_masked(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("write_file", "message"),
     [
-        ("", "Set BEAN_MCP_WRITE_FILE"),
         ("main.beancount", "is the main ledger file"),
         ("missing.beancount", "does not include the write file"),
         ("../outside.beancount", "not in the ledger folder"),

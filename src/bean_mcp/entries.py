@@ -27,6 +27,8 @@ from pydantic import (
     field_validator,
 )
 
+from bean_mcp.serialize import type_name
+
 MAX_ENTRIES = 20
 
 Number = Annotated[
@@ -253,7 +255,7 @@ def render(entries: Sequence[Entry]) -> tuple[str, list[data.Directive]]:
     for entry, again in zip(built, parsed, strict=True):
         if without_position(entry) != without_position(again):
             raise WriteRefused(
-                f"The {type(entry).__name__.lower()} of {entry.date} does not read "
+                f"The {type_name(entry)} of {entry.date} does not read "
                 "back as the same entry; check its accounts, currencies, tags, "
                 "links and texts."
             )

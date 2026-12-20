@@ -27,7 +27,7 @@ TABLE = re.compile(r"(<!-- tools:start -->\n)(.*?)(<!-- tools:end -->)", re.DOTA
 MAX_TOOLS_LIST_CHARS = 40_000
 MAX_TOOLS_LIST_CHARS_WITH_WRITE = 50_000
 WRITE_TOOLS = {"beancount_preview_entries", "beancount_add_entries"}
-WRITE = ["--write", "--write-file", "invented.beancount"]
+WRITE = ["--write-file", "invented.beancount"]
 
 
 async def list_tools(client: Client) -> list[dict[str, Any]]:

@@ -57,7 +57,7 @@ async def test_unknown_account_names_the_closest_accounts(client: Client) -> Non
 async def test_list_accounts_pages_with_cursor(client: Client) -> None:
     everything = await call(client, "beancount_list_accounts", account="Assets")
     first = await call(client, "beancount_list_accounts", account="Assets", limit=3)
-    assert first["truncated"] is True and len(first["accounts"]) == 3
+    assert first["next_cursor"] and len(first["accounts"]) == 3
     rest = await call(
         client,
         "beancount_list_accounts",
@@ -105,14 +105,14 @@ async def test_check_ledger_lists_errors_with_relative_files(tmp_path: Path) -> 
             ("main.beancount", 3),
         ]
         assert "Balance failed" in r["errors"][0]["message"]
-        assert r["truncated"] is True
+        assert r["next_cursor"]
         text = await call_text(client, "beancount_check_ledger")
         assert str(tmp_path) not in text and "| main.beancount | 4 |" in text
 
 
 async def search(client: Client, **arguments: object) -> list[dict]:
     r = await call(client, "beancount_search_transactions", limit=500, **arguments)
-    assert r["truncated"] is False
+    assert r["next_cursor"] is None
     return r["transactions"]
 
 
@@ -178,7 +178,7 @@ async def test_search_unknown_account_names_the_closest(client: Client) -> None:
 async def test_get_entry_text_and_balances(client: Client) -> None:
     [sell] = await search(client, payee="Fictbroker", narration="Sell")
     entry = await call(client, "beancount_get_entry", entry_id=sell["entry_id"])
-    assert entry["type"] == "Transaction" and entry["line"] == 89
+    assert entry["type"] == "transaction" and entry["line"] == 89
     assert "-15 NORDX {41.20 EUR, 2024-04-03} @ 45.10 EUR" in entry["text"]
     nordx = next(b for b in entry["balances"] if b["account"].endswith("NORDX"))
     assert nordx["before"] == [{"number": "40", "currency": "NORDX"}]

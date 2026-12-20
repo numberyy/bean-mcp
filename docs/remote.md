@@ -24,7 +24,7 @@ claude mcp add beancount -- ssh -T ledger-host /home/alice/.local/bin/uvx bean-m
   PATH.
 - Log in with a key. The client cannot type a password.
 - The tools that [add entries](../README.md#add-entries) work this way too, with
-  `--write --write-file inbox.beancount`.
+  `--write-file inbox.beancount`.
 
 ## HTTPS with Caddy
 

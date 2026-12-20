@@ -325,7 +325,7 @@
             }
           ],
           "default": null,
-          "description": "Pass as cursor to get the next page.",
+          "description": "Pass as cursor to get the next page; null on the last page.",
           "title": "Next Cursor"
         },
         "reload_error": {
@@ -344,17 +344,12 @@
         "total_rows": {
           "title": "Total Rows",
           "type": "integer"
-        },
-        "truncated": {
-          "title": "Truncated",
-          "type": "boolean"
         }
       },
       "required": [
         "ledger_revision",
         "load_error_count",
         "total_rows",
-        "truncated",
         "accounts"
       ],
       "title": "Accounts",
@@ -737,7 +732,7 @@
             }
           ],
           "default": null,
-          "description": "Pass as cursor to get the next page.",
+          "description": "Pass as cursor to get the next page; null on the last page.",
           "title": "Next Cursor"
         },
         "reload_error": {
@@ -764,17 +759,12 @@
           },
           "title": "Transactions",
           "type": "array"
-        },
-        "truncated": {
-          "title": "Truncated",
-          "type": "boolean"
         }
       },
       "required": [
         "ledger_revision",
         "load_error_count",
         "total_rows",
-        "truncated",
         "transactions"
       ],
       "title": "Transactions",
@@ -1147,7 +1137,7 @@
             }
           ],
           "default": null,
-          "description": "Pass as cursor to get the next page.",
+          "description": "Pass as cursor to get the next page; null on the last page.",
           "title": "Next Cursor"
         },
         "reload_error": {
@@ -1174,17 +1164,12 @@
         "total_rows": {
           "title": "Total Rows",
           "type": "integer"
-        },
-        "truncated": {
-          "title": "Truncated",
-          "type": "boolean"
         }
       },
       "required": [
         "ledger_revision",
         "load_error_count",
         "total_rows",
-        "truncated",
         "as_of",
         "basis",
         "total",
@@ -1341,18 +1326,18 @@
         "Period": {
           "additionalProperties": false,
           "properties": {
-            "end": {
-              "title": "End",
+            "end_date": {
+              "title": "End Date",
               "type": "string"
             },
-            "start": {
-              "title": "Start",
+            "start_date": {
+              "title": "Start Date",
               "type": "string"
             }
           },
           "required": [
-            "start",
-            "end"
+            "start_date",
+            "end_date"
           ],
           "title": "Period",
           "type": "object"
@@ -1431,7 +1416,7 @@
             }
           ],
           "default": null,
-          "description": "Pass as cursor to get the next page.",
+          "description": "Pass as cursor to get the next page; null on the last page.",
           "title": "Next Cursor"
         },
         "periods": {
@@ -1473,17 +1458,12 @@
         "total_rows": {
           "title": "Total Rows",
           "type": "integer"
-        },
-        "truncated": {
-          "title": "Truncated",
-          "type": "boolean"
         }
       },
       "required": [
         "ledger_revision",
         "load_error_count",
         "total_rows",
-        "truncated",
         "report",
         "periods",
         "basis",
@@ -1713,7 +1693,7 @@
             }
           ],
           "default": null,
-          "description": "Pass as cursor to get the next page.",
+          "description": "Pass as cursor to get the next page; null on the last page.",
           "title": "Next Cursor"
         },
         "prices": {
@@ -1740,17 +1720,12 @@
         "total_rows": {
           "title": "Total Rows",
           "type": "integer"
-        },
-        "truncated": {
-          "title": "Truncated",
-          "type": "boolean"
         }
       },
       "required": [
         "ledger_revision",
         "load_error_count",
         "total_rows",
-        "truncated",
         "prices"
       ],
       "title": "Prices",
@@ -1948,7 +1923,7 @@
             }
           ],
           "default": null,
-          "description": "Pass as cursor to get the next page.",
+          "description": "Pass as cursor to get the next page; null on the last page.",
           "title": "Next Cursor"
         },
         "reload_error": {
@@ -1968,10 +1943,6 @@
           "title": "Total Rows",
           "type": "integer"
         },
-        "truncated": {
-          "title": "Truncated",
-          "type": "boolean"
-        },
         "window_days": {
           "title": "Window Days",
           "type": "integer"
@@ -1981,7 +1952,6 @@
         "ledger_revision",
         "load_error_count",
         "total_rows",
-        "truncated",
         "account",
         "window_days",
         "legs"
@@ -2113,7 +2083,7 @@
             }
           ],
           "default": null,
-          "description": "Pass as cursor to get the next page.",
+          "description": "Pass as cursor to get the next page; null on the last page.",
           "title": "Next Cursor"
         },
         "reload_error": {
@@ -2132,17 +2102,12 @@
         "total_rows": {
           "title": "Total Rows",
           "type": "integer"
-        },
-        "truncated": {
-          "title": "Truncated",
-          "type": "boolean"
         }
       },
       "required": [
         "ledger_revision",
         "load_error_count",
         "total_rows",
-        "truncated",
         "errors"
       ],
       "title": "LedgerErrors",
@@ -2260,7 +2225,7 @@
             }
           ],
           "default": null,
-          "description": "Pass as cursor to get the next page.",
+          "description": "Pass as cursor to get the next page; null on the last page.",
           "title": "Next Cursor"
         },
         "reload_error": {
@@ -2309,17 +2274,12 @@
         "total_rows": {
           "title": "Total Rows",
           "type": "integer"
-        },
-        "truncated": {
-          "title": "Truncated",
-          "type": "boolean"
         }
       },
       "required": [
         "ledger_revision",
         "load_error_count",
         "total_rows",
-        "truncated",
         "columns",
         "rows"
       ],

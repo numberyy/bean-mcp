@@ -156,8 +156,8 @@ def test_a_bad_limit_stops_the_start_with_a_clear_message(
     assert f"{value!r} is not a" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("value", ["${user_config.write}", "maybe", "2"])
-@pytest.mark.parametrize("name", ["BEAN_MCP_WRITE", "BEAN_MCP_MASK", "BEAN_MCP_BQL"])
+@pytest.mark.parametrize("value", ["maybe", "2"])
+@pytest.mark.parametrize("name", ["BEAN_MCP_MASK", "BEAN_MCP_BQL"])
 def test_a_switch_that_is_not_on_or_off_stops_the_start(
     name: str, value: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -167,14 +167,20 @@ def test_a_switch_that_is_not_on_or_off_stops_the_start(
 
 
 def test_switches_read_on_off_and_empty() -> None:
-    def switches(value: str) -> tuple[bool, bool, bool]:
-        names = ("BEAN_MCP_WRITE", "BEAN_MCP_MASK", "BEAN_MCP_BQL")
+    def switches(value: str) -> tuple[bool, bool]:
+        names = ("BEAN_MCP_MASK", "BEAN_MCP_BQL")
         settings, _ = parse_args([], dict.fromkeys(names, value))
-        return settings.write, settings.mask, settings.bql
+        return settings.mask, settings.bql
 
-    assert all(switches(v) == (True, True, True) for v in ("1", "true", "YES", " on "))
-    assert all(switches(v) == (False, False, False) for v in ("0", "False", "no"))
-    assert switches("") == (False, True, True)
+    assert all(switches(v) == (True, True) for v in ("", "1", "true", "YES", " on "))
+    assert all(switches(v) == (False, False) for v in ("0", "False", "no"))
+
+
+def test_an_option_name_must_be_complete(capsys: pytest.CaptureFixture[str]) -> None:
+    """A part of a name is refused: --write is not --write-file."""
+    with pytest.raises(SystemExit):
+        parse_args(["--write", "inbox.beancount"], {})
+    assert "unrecognized arguments: --write" in capsys.readouterr().err
 
 
 async def test_a_plugin_crash_shows_file_names_not_full_paths(tmp_path: Path) -> None:
